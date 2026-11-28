@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tienda</title>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root { --c: #111; --bg: #faf8f5; --ink: #1b1b1b; --mut: #6b6b6b; --card: #fff; --line: #ece8e1; }
+  * { box-sizing: border-box; } body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 Inter, system-ui, sans-serif; }
+  a { color: inherit; } .wrap { max-width: 1180px; margin: 0 auto; padding: 0 max(20px, env(safe-area-inset-left)); }
+  .bar { background: var(--c); color: #fff; text-align: center; font-size: 13px; padding: 8px; letter-spacing: .04em; }
+  header { position: sticky; top: 0; z-index: 5; background: rgba(250,248,245,.9); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+  header .wrap { display: flex; align-items: center; gap: 20px; height: 68px; }
+  .logo { font: 700 24px Fraunces, serif; letter-spacing: -.02em; } nav { margin-left: auto; display: flex; gap: 22px; font-size: 14px; color: var(--mut); }
+  nav a { text-decoration: none; } nav a:hover { color: var(--ink); }
+  .cartbtn { border: 0; background: var(--c); color: #fff; padding: 10px 16px; border-radius: 999px; font: 600 14px Inter; cursor: pointer; }
+  .hero { padding: 80px 0 60px; display: grid; grid-template-columns: 1.2fr 1fr; gap: 40px; align-items: center; }
+  .hero h1 { font: 700 clamp(38px, 6vw, 68px)/1.02 Fraunces, serif; letter-spacing: -.03em; margin: 0 0 18px; text-wrap: balance; }
+  .hero p { color: var(--mut); font-size: 18px; max-width: 46ch; } .cta { display: inline-block; margin-top: 18px; background: var(--c); color: #fff; padding: 14px 26px; border-radius: 999px; text-decoration: none; font-weight: 600; }
+  .heroart { aspect-ratio: 1; border-radius: 28px; background: radial-gradient(circle at 30% 30%, color-mix(in srgb, var(--c) 30%, #fff), var(--c)); display: grid; place-items: center; font-size: clamp(90px, 14vw, 160px); box-shadow: 0 30px 80px -30px var(--c); }
+  .perks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; padding: 10px 0 50px; }
+  .perk { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px; font-size: 14px; color: var(--mut); } .perk b { display: block; color: var(--ink); font-size: 15px; }
+  h2 { font: 700 36px Fraunces, serif; letter-spacing: -.02em; margin: 0 0 24px; }
+  .filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 22px; } .filters button { border: 1px solid var(--line); background: var(--card); padding: 8px 14px; border-radius: 999px; cursor: pointer; font: 500 13px Inter; }
+  .filters button.on { background: var(--c); color: #fff; border-color: var(--c); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 22px; padding-bottom: 70px; }
+  .prod { background: var(--card); border: 1px solid var(--line); border-radius: 20px; overflow: hidden; display: flex; flex-direction: column; transition: transform .2s, box-shadow .2s; }
+  .prod:hover { transform: translateY(-4px); box-shadow: 0 20px 40px -24px rgba(0,0,0,.35); }
+  .pimg { aspect-ratio: 4/3; display: grid; place-items: center; font-size: 72px; background: color-mix(in srgb, var(--c) 10%, #fff); } .pimg img { width: 100%; height: 100%; object-fit: cover; }
+  .pbody { padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 6px; flex: 1; } .pbody h3 { margin: 0; font-size: 17px; } .pbody p { margin: 0; color: var(--mut); font-size: 14px; flex: 1; }
+  .prow { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; } .price { font: 700 20px Fraunces, serif; }
+  .add { border: 0; background: var(--c); color: #fff; padding: 9px 14px; border-radius: 999px; font: 600 13px Inter; cursor: pointer; }
+  .about { background: var(--c); color: #fff; border-radius: 28px; padding: 50px; margin-bottom: 70px; display: grid; grid-template-columns: 1fr 1fr; gap: 30px; } .about h2 { color: #fff; } .about p { opacity: .85; }
+  footer { border-top: 1px solid var(--line); padding: 34px 0 50px; color: var(--mut); font-size: 14px; } footer .wrap { display: flex; flex-wrap: wrap; gap: 20px; justify-content: space-between; }
+  .drawer { position: fixed; inset: 0 0 0 auto; width: min(420px, 100%); background: #fff; z-index: 20; transform: translateX(100%); transition: transform .3s; display: flex; flex-direction: column; box-shadow: -20px 0 60px rgba(0,0,0,.2); }
+  .drawer.open { transform: none; } .dhead { display: flex; justify-content: space-between; align-items: center; padding: 20px; border-bottom: 1px solid var(--line); font: 700 20px Fraunces, serif; }
+  .dhead button { border: 0; background: none; font-size: 22px; cursor: pointer; } .items { flex: 1; overflow: auto; padding: 10px 20px; }
+  .it { display: grid; grid-template-columns: 1fr auto; gap: 4px; padding: 14px 0; border-bottom: 1px solid var(--line); font-size: 14px; } .qty { display: flex; gap: 8px; align-items: center; }
+  .qty button { width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--line); background: #fff; cursor: pointer; }
+  .dfoot { padding: 20px; border-top: 1px solid var(--line); display: grid; gap: 10px; } .dfoot input { padding: 12px; border: 1px solid var(--line); border-radius: 10px; font: inherit; }
+  .total { display: flex; justify-content: space-between; font: 700 20px Fraunces, serif; } .pay { border: 0; background: #25d366; color: #fff; padding: 14px; border-radius: 12px; font: 600 15px Inter; cursor: pointer; }
+  .shade { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 15; display: none; } .shade.open { display: block; }
+  @media (max-width: 760px) { .hero, .about { grid-template-columns: 1fr; } .perks { grid-template-columns: 1fr; } nav { display: none; } .about { padding: 30px; } }
+</style>
+</head>
+<body>
+<div class="bar" id="aviso"></div>
+<header><div class="wrap"><div class="logo" id="logo"></div><nav><a href="#productos">Productos</a><a href="#nosotros">Nosotros</a><a href="#contacto">Contacto</a></nav><button class="cartbtn" id="openCart">Carrito (<span id="count">0</span>)</button></div></header>
+<main class="wrap">
+  <section class="hero"><div><h1 id="eslogan"></h1><p id="desc"></p><a class="cta" href="#productos">Ver productos</a></div><div class="heroart" id="heroart"></div></section>
+  <section class="perks" id="perks"></section>
+  <section id="productos"><h2>Productos</h2><div class="filters" id="filters"></div><div class="grid" id="grid"></div></section>
+  <section class="about" id="nosotros"><h2 id="aboutT">Nuestra historia</h2><p id="about"></p></section>
+</main>
+<footer id="contacto"><div class="wrap"><div><b id="flogo"></b><br><span id="fdesc"></span></div><div id="fcontact"></div><div>© <span id="year"></span> <span id="fname"></span></div></div></footer>
+<div class="shade" id="shade"></div>
+<aside class="drawer" id="drawer" aria-label="Carrito"><div class="dhead">Tu carrito <button id="closeCart" aria-label="Cerrar">✕</button></div><div class="items" id="items"></div>
+  <div class="dfoot"><div class="total"><span>Total</span><span id="total"></span></div><input id="cname" placeholder="Tu nombre"><input id="caddr" placeholder="Dirección de entrega"><button class="pay" id="pay">Pedir por WhatsApp</button></div></aside>
+<script>
+const D = /*DATOS*/{};
+const $ = (s) => document.querySelector(s);
+const money = (n) => new Intl.NumberFormat("es-MX", { style: "currency", currency: D.moneda || "MXN" }).format(n);
+document.title = D.nombre; document.documentElement.style.setProperty("--c", D.color || "#111");
+$("#logo").textContent = $("#flogo").textContent = $("#fname").textContent = D.nombre;
+$("#eslogan").textContent = D.eslogan; $("#desc").textContent = $("#fdesc").textContent = D.descripcion;
+$("#heroart").textContent = D.icono || "✨"; $("#about").textContent = D.historia || D.descripcion;
+$("#aviso").textContent = D.aviso || "Envíos a todo el país · Pago seguro al recibir"; $("#year").textContent = new Date().getFullYear();
+$("#fcontact").textContent = [D.whatsapp && "WhatsApp: +" + D.whatsapp, D.email, D.ciudad].filter(Boolean).join(" · ");
+for (const [t, d] of (D.ventajas || [["Envío rápido", "Recíbelo en 24–72 h"], ["Calidad garantizada", "Cambios sin complicaciones"], ["Atención personal", "Te respondemos por WhatsApp"]])) {
+  const el = document.createElement("div"); el.className = "perk"; const b = document.createElement("b"); b.textContent = t; el.append(b, d); $("#perks").append(el);
+}
+const prods = (D.productos || []).map((p, i) => ({ ...p, id: i }));
+const cats = ["Todo", ...new Set(prods.map((p) => p.categoria).filter(Boolean))];
+let filtro = "Todo";
+function pintar() {
+  $("#filters").replaceChildren(...(cats.length > 2 ? cats : []).map((c) => { const b = document.createElement("button"); b.textContent = c; b.className = c === filtro ? "on" : ""; b.onclick = () => { filtro = c; pintar(); }; return b; }));
+  $("#grid").replaceChildren(...prods.filter((p) => filtro === "Todo" || p.categoria === filtro).map((p) => {
+    const card = document.createElement("article"); card.className = "prod";
+    const img = document.createElement("div"); img.className = "pimg";
+    if (p.imagen && /^https:\/\//.test(p.imagen)) { const im = document.createElement("img"); im.src = p.imagen; im.alt = p.nombre; img.append(im); } else img.textContent = p.icono || D.icono || "🛍️";
+    const body = document.createElement("div"); body.className = "pbody";
+    const h = document.createElement("h3"); h.textContent = p.nombre; const d = document.createElement("p"); d.textContent = p.descripcion || "";
+    const row = document.createElement("div"); row.className = "prow"; const pr = document.createElement("span"); pr.className = "price"; pr.textContent = money(p.precio);
+    const add = document.createElement("button"); add.className = "add"; add.textContent = "Agregar"; add.onclick = () => { carrito[p.id] = (carrito[p.id] || 0) + 1; guardar(); abrir(); };
+    row.append(pr, add); body.append(h, d, row); card.append(img, body); return card;
+  }));
+}
+let carrito = {}; try { carrito = JSON.parse(localStorage.getItem("carrito-" + D.nombre)) || {}; } catch {}
+function guardar() {
+  try { localStorage.setItem("carrito-" + D.nombre, JSON.stringify(carrito)); } catch {}
+  const ids = Object.keys(carrito).filter((k) => carrito[k] > 0);
+  $("#count").textContent = ids.reduce((a, k) => a + carrito[k], 0);
+  $("#items").replaceChildren(...(ids.length ? ids.map((k) => {
+    const p = prods[k]; const it = document.createElement("div"); it.className = "it";
+    const n = document.createElement("div"); n.textContent = p.nombre; const t = document.createElement("b"); t.textContent = money(p.precio * carrito[k]);
+    const q = document.createElement("div"); q.className = "qty";
+    const m = document.createElement("button"); m.textContent = "−"; m.onclick = () => { carrito[k]--; guardar(); };
+    const c = document.createElement("span"); c.textContent = carrito[k];
+    const pl = document.createElement("button"); pl.textContent = "+"; pl.onclick = () => { carrito[k]++; guardar(); };
+    q.append(m, c, pl); it.append(n, t, q); return it;
+  }) : [Object.assign(document.createElement("p"), { textContent: "Tu carrito está vacío." })]));
+  $("#total").textContent = money(ids.reduce((a, k) => a + prods[k].precio * carrito[k], 0));
+}
+const abrir = () => { $("#drawer").classList.add("open"); $("#shade").classList.add("open"); };
+const cerrar = () => { $("#drawer").classList.remove("open"); $("#shade").classList.remove("open"); };
+$("#openCart").onclick = abrir; $("#closeCart").onclick = cerrar; $("#shade").onclick = cerrar;
+$("#pay").onclick = () => {
+  const ids = Object.keys(carrito).filter((k) => carrito[k] > 0); if (!ids.length) return;
+  const lineas = ids.map((k) => `• ${carrito[k]} × ${prods[k].nombre} — ${money(prods[k].precio * carrito[k])}`);
+  const msg = `Hola ${D.nombre}, quiero hacer este pedido:\n${lineas.join("\n")}\nTotal: ${$("#total").textContent}\nNombre: ${$("#cname").value}\nDirección: ${$("#caddr").value}`;
+  if (D.whatsapp) window.open(`https://wa.me/${String(D.whatsapp).replace(/\D/g, "")}?text=${encodeURIComponent(msg)}`, "_blank");
+  else alert("Pedido listo:\n\n" + msg);
+};
+pintar(); guardar();
+</script>
+</body>
+</html>

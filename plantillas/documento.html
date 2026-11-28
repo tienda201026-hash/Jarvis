@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Documento</title>
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500;6..72,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root { --c: #8a1c2b; --ink: #17181b; --mut: #5f636b; --line: #e7e4df; --bg: #fbfaf8; }
+  * { box-sizing: border-box; } body { margin: 0; background: var(--bg); color: var(--ink); font: 16.5px/1.7 Inter, system-ui, sans-serif; }
+  .doc { max-width: 820px; margin: 0 auto; padding: 64px max(22px, env(safe-area-inset-left)) 90px; }
+  .kicker { font: 600 12px Inter; letter-spacing: .16em; text-transform: uppercase; color: var(--c); }
+  h1 { font: 700 clamp(34px, 5vw, 52px)/1.08 Newsreader, serif; letter-spacing: -.02em; margin: 12px 0 10px; text-wrap: balance; }
+  .sub { color: var(--mut); font-size: 18px; margin: 0 0 18px; } .meta { color: var(--mut); font-size: 13px; padding-bottom: 26px; border-bottom: 2px solid var(--ink); }
+  .resumen { background: #fff; border: 1px solid var(--line); border-left: 4px solid var(--c); padding: 20px 24px; margin: 30px 0; border-radius: 6px; }
+  .resumen b { display: block; font: 600 12px Inter; letter-spacing: .14em; text-transform: uppercase; color: var(--c); margin-bottom: 6px; }
+  h2 { font: 700 27px/1.2 Newsreader, serif; margin: 44px 0 10px; display: flex; gap: 12px; align-items: baseline; } h2 span { color: var(--c); font: 600 14px Inter; }
+  p { margin: 0 0 12px; white-space: pre-line; } ul { padding-left: 20px; margin: 0 0 12px; } li { margin: 4px 0; }
+  table { width: 100%; border-collapse: collapse; margin: 14px 0 18px; font-size: 15px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); } th { background: #fff; font-weight: 600; color: var(--mut); font-size: 13px; text-transform: uppercase; letter-spacing: .06em; }
+  .tbl { overflow-x: auto; } footer { margin-top: 60px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--mut); font-size: 13px; }
+  @media print { body { background: #fff; } .doc { padding-top: 0; } h2 { break-after: avoid; } }
+</style>
+</head>
+<body>
+<article class="doc">
+  <div class="kicker" id="tipo"></div><h1 id="titulo"></h1><p class="sub" id="sub"></p><div class="meta" id="meta"></div>
+  <div class="resumen" id="resumenBox"><b>Resumen</b><span id="resumen"></span></div>
+  <div id="secciones"></div>
+  <footer id="pie"></footer>
+</article>
+<script>
+const D = /*DATOS*/{};
+const $ = (s) => document.querySelector(s);
+const el = (tag, txt) => { const e = document.createElement(tag); if (txt != null) e.textContent = txt; return e; };
+document.title = D.titulo; if (D.color) document.documentElement.style.setProperty("--c", D.color);
+$("#tipo").textContent = D.tipo || "Documento"; $("#titulo").textContent = D.titulo; $("#sub").textContent = D.subtitulo || "";
+$("#meta").textContent = `Preparado por JARVIS para ${D.para || "la dirección"} · ${new Date().toLocaleDateString("es-MX", { day: "numeric", month: "long", year: "numeric" })}`;
+if (D.resumen) $("#resumen").textContent = D.resumen; else $("#resumenBox").remove();
+(D.secciones || []).forEach((s, i) => {
+  const h = el("h2"); h.append(el("span", String(i + 1).padStart(2, "0")), s.titulo); $("#secciones").append(h);
+  if (s.texto) $("#secciones").append(el("p", s.texto));
+  if (s.puntos?.length) { const ul = el("ul"); for (const p of s.puntos) ul.append(el("li", p)); $("#secciones").append(ul); }
+  if (s.tabla?.length) { const w = el("div"); w.className = "tbl"; const t = el("table"); s.tabla.forEach((fila, r) => { const tr = el("tr"); for (const c of fila) tr.append(el(r ? "td" : "th", c)); t.append(tr); }); w.append(t); $("#secciones").append(w); }
+});
+$("#pie").textContent = D.pie || "Documento confidencial. Las cifras son estimaciones a validar con un profesional.";
+</script>
+</body>
+</html>

@@ -1,0 +1,512 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>J.A.R.V.I.S. — Centro de Mando</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --r: #ff2d4a; --r2: #ff6b7d; --rd: #8a0f1f; --glow: rgba(255, 45, 74, .55);
+    --bg: #070103; --panel: rgba(40, 3, 10, .55); --line: rgba(255, 45, 74, .4);
+    --txt: #ffe3e7; --dim: #b98089; --ok: #ffd1d8;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--txt); font-family: "Space Grotesk", sans-serif; overflow: hidden; }
+  #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  body::after { content: ""; position: fixed; inset: 0; pointer-events: none; background:
+      repeating-linear-gradient(0deg, rgba(255,45,74,.035) 0 1px, transparent 1px 3px),
+      radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.75) 100%); }
+  .mono { font-family: "JetBrains Mono", monospace; }
+
+  /* Barra superior */
+  header { position: fixed; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 18px; padding: 16px 26px; z-index: 5; font-family: "JetBrains Mono"; font-size: 12px; letter-spacing: .32em; }
+  header b { color: #fff; letter-spacing: .4em; font-weight: 600; }
+  header .sep { width: 60px; height: 1px; background: var(--line); }
+  header .right { margin-left: auto; display: flex; align-items: center; gap: 10px; color: var(--r2); }
+  .led { width: 7px; height: 7px; border-radius: 50%; background: var(--r); box-shadow: 0 0 10px var(--r); animation: blink 1.6s infinite; }
+  @keyframes blink { 50% { opacity: .25; } }
+
+  /* Paneles flotantes */
+  .panel { position: fixed; z-index: 4; width: 300px; background: var(--panel); border: 1px solid var(--line); backdrop-filter: blur(5px);
+           box-shadow: 0 0 40px rgba(255,45,74,.12), inset 0 0 30px rgba(255,45,74,.06); padding: 16px 18px; transition: transform .4s; }
+  .panel::before, .panel::after { content: ""; position: absolute; width: 14px; height: 14px; border-color: var(--r); border-style: solid; }
+  .panel::before { top: -1px; left: -1px; border-width: 2px 0 0 2px; }
+  .panel::after { bottom: -1px; right: -1px; border-width: 0 2px 2px 0; }
+  .panel h3 { margin: 0 0 12px; font: 600 10px "JetBrains Mono"; letter-spacing: .3em; color: var(--r); display: flex; justify-content: space-between; }
+  .panel h3 span { color: var(--dim); font-weight: 400; }
+  #pSys { top: 90px; left: 26px; }
+  #pAgenda { top: 330px; left: 26px; max-height: calc(100vh - 470px); overflow: auto; }
+  #pProto { top: 90px; right: 26px; }
+  #pProy { top: 360px; right: 26px; max-height: calc(100vh - 500px); overflow: auto; }
+
+  .sys { display: grid; grid-template-columns: 1fr auto; font-size: 14px; margin-bottom: 4px; }
+  .sys em { font: 10px "JetBrains Mono"; letter-spacing: .2em; color: var(--dim); font-style: normal; align-self: center; }
+  .sys em.on { color: #fff; text-shadow: 0 0 8px var(--r); }
+  .dots { grid-column: 1 / -1; height: 4px; margin: 4px 0 10px; background: repeating-linear-gradient(90deg, var(--rd) 0 6px, transparent 6px 9px); position: relative; overflow: hidden; }
+  .dots i { position: absolute; inset: 0; background: repeating-linear-gradient(90deg, var(--r) 0 6px, transparent 6px 9px); transition: width .6s; box-shadow: 0 0 6px var(--r); }
+
+  #proto { list-style: none; margin: 0; padding: 0; font: 11.5px/1.65 "JetBrains Mono"; height: 210px; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
+  #proto li { color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; animation: inn .35s ease-out; }
+  #proto li:last-child { color: #fff; }
+  #proto li::before { content: "› "; color: var(--r); }
+  #proto time { color: var(--rd); margin-right: 6px; }
+  @keyframes inn { from { opacity: 0; transform: translateX(10px); } }
+
+  ul.list { list-style: none; margin: 0; padding: 0; font-size: 14px; }
+  ul.list li { padding: 7px 0; border-bottom: 1px dashed rgba(255,45,74,.18); display: flex; gap: 8px; align-items: baseline; }
+  ul.list li.done { opacity: .35; text-decoration: line-through; }
+  ul.list small { margin-left: auto; font: 10px "JetBrains Mono"; color: var(--r2); white-space: nowrap; }
+  ul.list a { color: var(--txt); text-decoration: none; cursor: pointer; overflow: hidden; text-overflow: ellipsis; }
+  ul.list a:hover { color: #fff; text-shadow: 0 0 8px var(--r); }
+  .muted { color: var(--dim); font-size: 13px; }
+
+  /* Consola central */
+  #console { position: fixed; z-index: 5; left: 50%; bottom: 24px; transform: translateX(-50%); width: min(760px, calc(100% - 32px)); }
+  #status { text-align: center; font: 600 11px "JetBrains Mono"; letter-spacing: .45em; color: var(--r2); margin-bottom: 12px; text-transform: uppercase; text-shadow: 0 0 10px var(--glow); }
+  #log { max-height: 26vh; overflow: auto; padding: 0 6px; margin-bottom: 12px; mask-image: linear-gradient(to bottom, transparent, #000 30%); -webkit-mask-image: linear-gradient(to bottom, transparent, #000 30%); scrollbar-width: none; }
+  .msg { margin: 8px 0; font-size: 16px; line-height: 1.5; white-space: pre-wrap; text-shadow: 0 1px 8px #000; }
+  .msg.yo { text-align: right; color: var(--dim); }
+  .msg.yo::before { content: "USTED ▸ "; font: 10px "JetBrains Mono"; letter-spacing: .2em; color: var(--rd); }
+  .msg.jarvis::before { content: "JARVIS ▸ "; font: 600 10px "JetBrains Mono"; letter-spacing: .2em; color: var(--r); }
+  form { display: flex; gap: 8px; background: rgba(20,2,6,.75); border: 1px solid var(--line); padding: 6px; backdrop-filter: blur(6px); box-shadow: 0 0 30px rgba(255,45,74,.15); }
+  #q { flex: 1; background: transparent; border: 0; color: #fff; padding: 10px 12px; font: 16px "Space Grotesk"; outline: none; }
+  #q::placeholder { color: var(--dim); }
+  button { background: transparent; border: 1px solid var(--line); color: var(--r2); font: 600 10px "JetBrains Mono"; letter-spacing: .2em; padding: 0 16px; cursor: pointer; transition: .2s; }
+  button:hover, button.on { background: var(--r); border-color: var(--r); color: #fff; box-shadow: 0 0 18px var(--glow); }
+  #mic { width: 46px; padding: 0; font-size: 18px; }
+  .opts { display: flex; justify-content: center; flex-wrap: wrap; gap: 18px; margin-top: 10px; font: 10px "JetBrains Mono"; letter-spacing: .15em; color: var(--dim); }
+  .opts label { cursor: pointer; display: flex; align-items: center; gap: 6px; }
+  .opts input { accent-color: var(--r); }
+  .opts select { background: #1a0206; color: var(--r2); border: 1px solid var(--line); font: 10px "JetBrains Mono"; padding: 3px 6px; max-width: 220px; }
+  .opts button { padding: 4px 10px; }
+
+  /* Pantalla holográfica de proyectos */
+  #screen { position: fixed; z-index: 9; inset: 7vh 8vw; display: none; flex-direction: column; background: rgba(15,1,4,.9); border: 1px solid var(--r);
+            box-shadow: 0 0 80px var(--glow); animation: pop .45s cubic-bezier(.2,1.4,.4,1); }
+  #screen.open { display: flex; }
+  @keyframes pop { from { transform: scale(.85) rotateX(12deg); opacity: 0; } }
+  #screen .bar { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--line); font: 11px "JetBrains Mono"; letter-spacing: .2em; color: var(--r2); }
+  #screen .bar span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #fff; }
+  #screen .bar button { padding: 6px 12px; }
+  #screen iframe { flex: 1; border: 0; background: #fff; }
+
+  @media (max-width: 1100px) { #pAgenda, #pProy { display: none; } .panel { width: 240px; } }
+  @media (max-width: 760px) {
+    .panel { display: none; } header .right span, header .sep, header > span:nth-of-type(3) { display: none; }
+    #mic { flex: 0 0 46px; } form button:last-child { padding: 0 10px; }
+    #screen { inset: 70px 8px 8px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+
+<header>
+  <span class="led"></span><b>JARVIS</b><span class="sep"></span><span style="color:var(--dim)">CENTRO DE MANDO</span>
+  <div class="right"><span id="clock" class="mono">--:--:--</span><span class="led"></span><span id="hstate">EN ESPERA</span></div>
+</header>
+
+<aside class="panel" id="pSys">
+  <h3>SISTEMAS <span id="date"></span></h3>
+  <div class="sys">Websites &amp; tiendas<em id="s-web">LISTO</em><div class="dots"><i id="d-web" style="width:30%"></i></div></div>
+  <div class="sys">Investigación web<em id="s-net">LISTO</em><div class="dots"><i id="d-net" style="width:30%"></i></div></div>
+  <div class="sys">Agenda &amp; memoria<em id="s-mem">LISTO</em><div class="dots"><i id="d-mem" style="width:30%"></i></div></div>
+  <div class="sys">Voz<em id="s-voz">LISTO</em><div class="dots"><i id="d-voz" style="width:30%"></i></div></div>
+</aside>
+
+<aside class="panel" id="pAgenda"><h3>AGENDA <span id="nTareas">0</span></h3><ul class="list" id="tareas"></ul></aside>
+<aside class="panel" id="pProto"><h3>PROTOCOLO <span>EN VIVO</span></h3><ul id="proto"></ul></aside>
+<aside class="panel" id="pProy"><h3>PROYECTOS <span id="nProy">0</span></h3><ul class="list" id="proyectos"></ul><h3 style="margin-top:16px">MEMORIA</h3><ul class="list" id="memoria"></ul></aside>
+
+<section id="console">
+  <div id="status">Toque el núcleo para conversar</div>
+  <div id="log"></div>
+  <form id="f">
+    <button type="button" id="mic" title="Modo conversación (manos libres)">◉</button>
+    <input id="q" placeholder="Ordene, jefe…" autocomplete="off">
+    <button>EJECUTAR</button>
+  </form>
+  <div class="opts">
+    <label><input type="checkbox" id="voz" checked> RESPUESTA EN VOZ</label>
+    <label>VOZ <select id="vozSel" aria-label="Voz de Jarvis"></select></label>
+    <button type="button" id="reset">NUEVA SESIÓN</button>
+  </div>
+</section>
+
+<div id="screen"><div class="bar">PANTALLA ▸ <span id="scrTitle"></span><button id="scrNew">ABRIR EN PESTAÑA</button><button id="scrClose">CERRAR ✕</button></div><iframe id="scrFrame" title="Vista previa del proyecto"></iframe></div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const log = $("#log"), statusEl = $("#status");
+let JEFE = "Niño Gordo con Sobrepeso"; // se actualiza con el nombre configurado en el servidor
+let state = "idle", busy = false, level = 0; // level = intensidad de audio 0..1
+
+/* ═════════════ Protocolo en vivo ═════════════ */
+function proto(text) {
+  const li = document.createElement("li");
+  const t = document.createElement("time"); t.textContent = new Date().toLocaleTimeString("es-MX", { hour12: false });
+  li.append(t, text); $("#proto").appendChild(li);
+  while ($("#proto").children.length > 12) $("#proto").firstChild.remove();
+}
+function sys(id, label, pct) { const e = $("#s-" + id); e.textContent = label; e.classList.toggle("on", label !== "LISTO"); $("#d-" + id).style.width = pct + "%"; }
+
+/* ═════════════ Reloj ═════════════ */
+setInterval(() => {
+  const d = new Date();
+  $("#clock").textContent = d.toLocaleTimeString("es-MX", { hour12: false });
+  $("#date").textContent = d.toLocaleDateString("es-MX", { day: "2-digit", month: "short" }).toUpperCase();
+}, 1000);
+
+/* ═════════════ Escena: ciudad + rejilla + núcleo ═════════════ */
+const cv = $("#scene"), ctx = cv.getContext("2d");
+let W, H, DPR, city = [], embers = [], cells = [], cellSprite = null, openness = 0, spin = .16, spinAngle = 0, mouse = { x: 0, y: 0 };
+function rnd(a, b) { return a + Math.random() * (b - a); }
+function build() {
+  DPR = Math.min(devicePixelRatio || 1, 2);
+  W = cv.width = innerWidth * DPR; H = cv.height = innerHeight * DPR;
+  cv.style.width = innerWidth + "px"; cv.style.height = innerHeight + "px";
+  city = [];
+  for (const layer of [0, 1, 2]) {           // 0 = lejos, 2 = cerca
+    let x = -40 * DPR;
+    while (x < W + 40 * DPR) {
+      const w = rnd(26, 70) * DPR * (1 + layer * .35);
+      const tall = Math.random() < .12;
+      const h = (tall ? rnd(.32, .5) : rnd(.08, .26)) * H * (1 - layer * .22);
+      const wins = [];
+      for (let i = 0; i < h * w / (900 * DPR * DPR); i++) wins.push([Math.random(), Math.random(), Math.random() * 6.28]);
+      city.push({ x, w, h, layer, spire: tall && Math.random() < .6, wins });
+      x += w + rnd(2, 14) * DPR;
+    }
+  }
+  // bola de células (distribución de Fibonacci sobre una esfera)
+  cells = []; const N = 170;
+  for (let i = 0; i < N; i++) { const y = 1 - (i / (N - 1)) * 2, r = Math.sqrt(1 - y * y), th = i * 2.39996;
+    cells.push({ p: [Math.cos(th) * r, y, Math.sin(th) * r], s: rnd(.15, .24), f: rnd(.8, 2.2), ph: Math.random() * 6.28, k: rnd(.7, 1.3) }); }
+  // sprite de una célula: membrana brillante, citoplasma rojo, núcleo
+  const S = 128; cellSprite = document.createElement("canvas"); cellSprite.width = cellSprite.height = S;
+  const g2 = cellSprite.getContext("2d"), h = S / 2;
+  let gr = g2.createRadialGradient(h, h, 0, h, h, h);
+  gr.addColorStop(0, "rgba(120,0,20,.55)"); gr.addColorStop(.62, "rgba(190,10,40,.55)"); gr.addColorStop(.8, "rgba(255,70,100,.95)");
+  gr.addColorStop(.9, "rgba(255,40,70,.45)"); gr.addColorStop(1, "rgba(255,0,40,0)");
+  g2.fillStyle = gr; g2.beginPath(); g2.arc(h, h, h, 0, 6.3); g2.fill();
+  gr = g2.createRadialGradient(h * .9, h * .9, 0, h, h, h * .28);
+  gr.addColorStop(0, "rgba(255,225,230,.95)"); gr.addColorStop(.5, "rgba(255,80,110,.8)"); gr.addColorStop(1, "rgba(255,40,70,0)");
+  g2.fillStyle = gr; g2.beginPath(); g2.arc(h, h, h * .3, 0, 6.3); g2.fill();
+}
+addEventListener("resize", build); build();
+addEventListener("mousemove", (e) => { mouse.x = e.clientX / innerWidth - .5; mouse.y = e.clientY / innerHeight - .5; });
+
+let t = 0, energy = 0, wave = new Array(128).fill(0);
+function frame() {
+  t += .016;
+  const target = { idle: .12, listening: .35 + level * 1.2, thinking: .5, speaking: .55 + level * .8 }[state];
+  energy += (Math.min(target, 1.3) - energy) * .08;
+  const horizon = H * .7, cx = W / 2 + mouse.x * 20 * DPR, cy = H * .38;
+  const R = Math.min(W, H) * .13;
+
+  // fondo
+  const bg = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(W, H) * .8);
+  bg.addColorStop(0, "#2a0309"); bg.addColorStop(.45, "#0d0104"); bg.addColorStop(1, "#040001");
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+
+  // rejilla del suelo en perspectiva
+  ctx.lineWidth = 1 * DPR;
+  for (let i = 1; i < 26; i++) {
+    const p = Math.pow(i / 26, 2.2), y = horizon + p * (H - horizon) * 1.05 + ((t * 18 * DPR) % ((H - horizon) / 26)) * p;
+    ctx.strokeStyle = `rgba(255,45,74,${.05 + p * .25})`; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+  }
+  for (let i = -24; i <= 24; i++) {
+    ctx.strokeStyle = `rgba(255,45,74,${.12 - Math.abs(i) * .003})`;
+    ctx.beginPath(); ctx.moveTo(W / 2 + i * 14 * DPR, horizon); ctx.lineTo(W / 2 + i * 160 * DPR, H); ctx.stroke();
+  }
+
+  // ciudad wireframe
+  for (const b of city) {
+    const par = (b.layer + 1) * 12 * DPR, bx = b.x - mouse.x * par, top = horizon - b.h;
+    const a = [.18, .32, .55][b.layer];
+    ctx.fillStyle = `rgba(10,0,3,${.55 + b.layer * .15})`; ctx.fillRect(bx, top, b.w, b.h);
+    ctx.strokeStyle = `rgba(255,45,74,${a})`; ctx.lineWidth = (b.layer === 2 ? 1.3 : 1) * DPR;
+    ctx.strokeRect(bx, top, b.w, b.h);
+    if (b.layer > 0) { ctx.beginPath(); ctx.moveTo(bx + b.w * .5, top); ctx.lineTo(bx + b.w * .5, horizon); ctx.strokeStyle = `rgba(255,45,74,${a * .3})`; ctx.stroke(); }
+    if (b.spire) { ctx.beginPath(); ctx.moveTo(bx + b.w / 2, top); ctx.lineTo(bx + b.w / 2, top - b.h * .25); ctx.strokeStyle = `rgba(255,45,74,${a})`; ctx.stroke();
+      ctx.fillStyle = `rgba(255,80,100,${.5 + .5 * Math.sin(t * 3 + b.x)})`; ctx.fillRect(bx + b.w / 2 - 2 * DPR, top - b.h * .25 - 2 * DPR, 4 * DPR, 4 * DPR); }
+    for (const [u, v, ph] of b.wins) {
+      const on = Math.sin(t * .7 + ph) > -.3;
+      ctx.fillStyle = on ? `rgba(255,${120 + b.layer * 40},${140 + b.layer * 30},${a * 1.1})` : `rgba(255,45,74,${a * .2})`;
+      ctx.fillRect(bx + 3 * DPR + u * (b.w - 6 * DPR), top + 4 * DPR + v * (b.h - 8 * DPR), 1.5 * DPR, 1.5 * DPR);
+    }
+  }
+  // reflejo del horizonte
+  const hz = ctx.createLinearGradient(0, horizon - 2 * DPR, 0, horizon + 40 * DPR);
+  hz.addColorStop(0, "rgba(255,45,74,.45)"); hz.addColorStop(1, "rgba(255,45,74,0)");
+  ctx.fillStyle = hz; ctx.fillRect(0, horizon, W, 40 * DPR);
+
+  // ── NÚCLEO CELULAR ──  "vol" = volumen de la voz (0 silencio, 1 fuerte): las células crecen con él
+  const wantVol = (state === "speaking" || state === "listening") ? Math.min(1, level) : 0;
+  openness += (wantVol - openness) * (wantVol > openness ? .35 : .12);
+  const vol = openness;
+  // gira despacio solo en reposo; al hablar o escuchar se queda quieta
+  spin += (((state === "speaking" || state === "listening") ? 0 : .16) - spin) * .05;
+  spinAngle += spin * .016;
+
+  // halo
+  const halo = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * (2.4 + vol * .9));
+  halo.addColorStop(0, `rgba(255,40,70,${.28 + vol * .35})`); halo.addColorStop(.45, "rgba(180,10,35,.10)"); halo.addColorStop(1, "rgba(120,0,20,0)");
+  ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(cx, cy, R * (2.4 + vol * .9), 0, 6.3); ctx.fill();
+
+  // corazón interior que brilla con la voz
+  const heartR = R * (.45 + vol * .35);
+  const heart = ctx.createRadialGradient(cx, cy, 0, cx, cy, heartR);
+  heart.addColorStop(0, `rgba(255,235,238,${.35 + vol * .55})`); heart.addColorStop(.35, `rgba(255,60,90,${.5 + vol * .4})`); heart.addColorStop(1, "rgba(200,0,30,0)");
+  ctx.fillStyle = heart; ctx.beginPath(); ctx.arc(cx, cy, heartR, 0, 6.3); ctx.fill();
+
+  // células: laten suavemente y se AGRANDAN según lo alto que se hable
+  const rotY = spinAngle, rotX = .35 + Math.sin(spinAngle * 1.4) * .25;
+  const cY = Math.cos(rotY), sY = Math.sin(rotY), cX = Math.cos(rotX), sX = Math.sin(rotX);
+  const proj = [];
+  for (let i = 0; i < cells.length; i++) {
+    const c = cells[i];
+    let [x, y, z] = c.p;
+    let x2 = x * cY - z * sY, z2 = x * sY + z * cY;
+    const y2 = y * cX - z2 * sX; z2 = y * sX + z2 * cX;
+    const wob = Math.sin(t * c.f + c.ph) * .03;
+    const dist = R * (1 + wob + vol * .28 * c.k);
+    proj.push({ c, x: cx + x2 * dist, y: cy + y2 * dist, z: z2 });
+  }
+  proj.sort((a, b) => a.z - b.z);
+  for (const q of proj) {
+    const d = (q.z + 1) / 2;
+    const pulse = 1 + Math.sin(t * q.c.f * 1.6 + q.c.ph) * .06;
+    const grow = 1 + vol * (0.55 + q.c.k * .35); // cuanto más alto, más grandes
+    const s = R * q.c.s * (.55 + d * .65) * pulse * grow * 2;
+    ctx.globalAlpha = .25 + d * .75;
+    ctx.drawImage(cellSprite, q.x - s / 2, q.y - s / 2, s, s);
+  }
+  ctx.globalAlpha = 1;
+
+  // anillo de puntos exterior, sutil
+  ctx.fillStyle = `rgba(255,90,115,${.25 + vol * .35})`;
+  for (let k = 0; k < 140; k++) { const a = k / 140 * 6.283 - t * .08, rr = R * (2.05 + vol * .5); ctx.fillRect(cx + Math.cos(a) * rr - DPR, cy + Math.sin(a) * rr - DPR, 1.6 * DPR, 1.6 * DPR); }
+
+  // onda de voz bajo el núcleo
+  wave.shift(); wave.push((state === "speaking" || state === "listening") ? (Math.random() - .5) * energy : 0);
+  const wy = cy + R * 2.35, ww = R * 3.2;
+  ctx.strokeStyle = `rgba(255,90,115,${.6 + energy * .3})`; ctx.lineWidth = 1.5 * DPR; ctx.shadowColor = "#ff2d4a"; ctx.shadowBlur = 12 * DPR;
+  ctx.beginPath();
+  for (let i = 0; i < wave.length; i++) {
+    const x = cx - ww / 2 + i / (wave.length - 1) * ww, env = Math.sin(i / (wave.length - 1) * Math.PI);
+    const y = wy + (wave[i] * 60 + Math.sin(i * .35 + t * 8) * 6 * energy) * DPR * env;
+    i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+  }
+  ctx.stroke(); ctx.shadowBlur = 0;
+
+  // brasas flotantes
+  if (embers.length < 90 && Math.random() < .5) embers.push({ x: Math.random() * W, y: H, v: rnd(.3, 1.2) * DPR, l: 1 });
+  for (const e of embers) { e.y -= e.v * (1 + energy); e.x += Math.sin(e.y * .01) * .3; e.l -= .0025; ctx.fillStyle = `rgba(255,80,100,${e.l * .6})`; ctx.fillRect(e.x, e.y, 1.5 * DPR, 1.5 * DPR); }
+  embers = embers.filter((e) => e.l > 0 && e.y > 0);
+
+  requestAnimationFrame(frame);
+}
+frame();
+
+// tocar el núcleo = empezar / terminar conversación
+const hitOrb = (e) => Math.hypot(e.clientX - innerWidth / 2, e.clientY - innerHeight * .38) < Math.min(innerWidth, innerHeight) * .13 * 1.8;
+cv.addEventListener("click", (e) => { if (hitOrb(e)) toggleConv(); });
+cv.addEventListener("mousemove", (e) => { cv.style.cursor = hitOrb(e) ? "pointer" : "default"; });
+
+/* ═════════════ Micrófono → la esfera reacciona a tu voz ═════════════ */
+let analyser = null, buf = null;
+async function initMicLevel() {
+  if (analyser) return;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    const ac = new AudioContext(); analyser = ac.createAnalyser(); analyser.fftSize = 512;
+    ac.createMediaStreamSource(stream).connect(analyser); buf = new Uint8Array(analyser.fftSize);
+    (function loop() { analyser.getByteTimeDomainData(buf); let s = 0; for (const v of buf) s += ((v - 128) / 128) ** 2;
+      const mic = Math.min(1, Math.sqrt(s / buf.length) * 6); if (state === "listening") level = mic; requestAnimationFrame(loop); })();
+  } catch {}
+}
+
+/* ═════════════ Voz: hablar (empieza en cuanto llega la primera frase) ═════════════ */
+let voice = null;
+function pickVoice() {
+  const vs = speechSynthesis.getVoices().filter((v) => v.lang.startsWith("es"));
+  // Orden de calidad: voces neuronales "Natural" (Edge) primero, luego Google, luego el resto
+  const rank = (v) => (/natural|neural/i.test(v.name) ? 0 : /online/i.test(v.name) ? 1 : /google/i.test(v.name) ? 2 : 3);
+  vs.sort((a, b) => rank(a) - rank(b) || (a.lang === "es-MX" ? -1 : 0) - (b.lang === "es-MX" ? -1 : 0));
+  let guardada = null; try { guardada = localStorage.getItem("jarvis-voz"); } catch {}
+  const nat = vs.filter((v) => rank(v) <= 1);
+  voice = vs.find((v) => v.name === guardada) || nat.find((v) => /jorge/i.test(v.name)) || nat.find((v) => /gerardo|alvaro|tomas|liberto|andres/i.test(v.name)) || vs[0] || null;
+  const sel = $("#vozSel"); sel.replaceChildren();
+  for (const v of vs) { const o = document.createElement("option"); o.value = v.name; o.textContent = v.name.replace(/^Microsoft /, "").replace(/ - .*$/, "") + (rank(v) === 0 ? " ★" : ""); sel.appendChild(o); }
+  if (voice) sel.value = voice.name;
+  sel.closest("label").hidden = !vs.length;
+}
+$("#vozSel").onchange = (e) => {
+  voice = speechSynthesis.getVoices().find((v) => v.name === e.target.value) || voice;
+  try { localStorage.setItem("jarvis-voz", voice.name); } catch {}
+  speechSynthesis.cancel(); spokeThisTurn = false; say("A sus órdenes, " + JEFE + ". Así sonaré a partir de ahora.");
+};
+speechSynthesis.onvoiceschanged = pickVoice; pickVoice();
+let speakBuf = "", talkTimer = null, spokeThisTurn = false, recentSpoken = "";
+const talking = () => speechSynthesis.speaking || speechSynthesis.pending;
+function say(s) {
+  const clean = s.replace(/[#*_`>|]/g, "").replace(/https?:\S+/g, "el enlace").trim();
+  if (!clean || !$("#voz").checked) return;
+  const u = new SpeechSynthesisUtterance(clean);
+  if (voice) u.voice = voice; u.lang = voice?.lang || "es-MX"; u.rate = .96; u.pitch = 1.0;
+  let lastWord = 0;
+  // el volumen sigue las palabras que va diciendo: sube en cada palabra y baja en las pausas
+  u.onstart = () => { setState("speaking"); sys("voz", "HABLA", 100); clearInterval(talkTimer); lastWord = performance.now();
+    talkTimer = setInterval(() => { level *= .8; if (performance.now() - lastWord > 450) level = Math.max(level, .25 + Math.random() * .45); }, 60); };
+  u.onboundary = (e) => { lastWord = performance.now(); level = Math.min(1, .45 + (e.charLength || 4) * .06 + (/[A-ZÁÉÍÓÚ]/.test(clean[e.charIndex] || "") ? .1 : 0)); };
+  u.onend = u.onerror = () => { if (!talking()) { clearInterval(talkTimer); level = 0; sys("voz", "LISTO", 30); if (!busy) setState(convMode ? "listening" : "idle"); } };
+  recentSpoken = (recentSpoken + " " + clean).slice(-500);
+  spokeThisTurn = true;
+  speechSynthesis.speak(u);
+}
+function speakChunk(text, final) {
+  speakBuf += text;
+  // la primera frase sale ya, cortando en la primera coma si hace falta
+  if (!spokeThisTurn) { const m = speakBuf.match(/^([\s\S]{20,}?[,;])\s+/); if (m) { say(m[1]); speakBuf = speakBuf.slice(m[0].length); } }
+  const parts = speakBuf.split(/(?<=[.!?…:\n])\s+/);
+  speakBuf = final ? "" : parts.pop();
+  parts.forEach(say);
+}
+function shutUp() { speakBuf = ""; speechSynthesis.cancel(); clearInterval(talkTimer); level = 0; }
+
+/* ═════════════ Voz: escuchar (manos libres, se puede interrumpir) ═════════════ */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, convMode = false, recOn = false, endTimer = null, base = 0;
+const norm = (s) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-zñ0-9 ]/g, " ").split(/\s+/).filter(Boolean);
+// ¿lo que oye el micrófono es la propia voz de Jarvis saliendo por los altavoces?
+function isEcho(text) {
+  if (!talking()) return false;
+  const w = norm(text), said = new Set(norm(recentSpoken));
+  return !w.length || w.filter((x) => said.has(x)).length / w.length >= .6;
+}
+if (SR) {
+  rec = new SR(); rec.lang = "es-MX"; rec.interimResults = true; rec.continuous = true;
+  rec.onstart = () => { recOn = true; };
+  rec.onresult = (e) => {
+    let text = "", allFinal = true;
+    for (let i = base; i < e.results.length; i++) { text += e.results[i][0].transcript; if (!e.results[i].isFinal) allFinal = false; }
+    text = text.trim();
+    if (!text || isEcho(text)) return;
+    if (busy || talking()) { if (norm(text).length < 2) return; interrupt(); } // el Señor toma la palabra
+    $("#q").value = text; setState("listening");
+    const len = e.results.length;
+    const submit = () => { clearTimeout(endTimer); base = len; $("#q").value = ""; ask(text); };
+    clearTimeout(endTimer);
+    // en cuanto deja de hablar ~0.7 s, se envía (sin esperar a que el navegador "cierre" la frase)
+    if (allFinal) submit(); else endTimer = setTimeout(submit, 700);
+  };
+  rec.onend = () => { recOn = false; base = 0; if (convMode) setTimeout(startRec, 120); else if (state === "listening") setState("idle"); };
+  rec.onerror = (e) => { if (e.error === "not-allowed" || e.error === "service-not-allowed") { proto("Micrófono bloqueado"); statusEl.textContent = "Permita el micrófono"; convMode = false; $("#mic").classList.remove("on"); } };
+}
+function startRec() { if (rec && !recOn) try { rec.start(); } catch {} }
+function toggleConv() {
+  if (!rec) { statusEl.textContent = "Use Google Chrome para conversar por voz"; return; }
+  convMode = !convMode; $("#mic").classList.toggle("on", convMode);
+  if (convMode) { initMicLevel(); startRec(); if (!busy && !talking()) setState("listening"); proto("Modo conversación activado"); }
+  else { clearTimeout(endTimer); rec.abort(); proto("Modo conversación desactivado"); if (!busy && !talking()) setState("idle"); }
+}
+$("#mic").onclick = toggleConv;
+
+function setState(s) {
+  state = s;
+  const label = { idle: "En espera", listening: "Escuchando", thinking: "Procesando", speaking: "Hablando" }[s];
+  statusEl.textContent = label; $("#hstate").textContent = label.toUpperCase();
+}
+
+/* ═════════════ Conversación ═════════════ */
+function addMsg(who, text) {
+  const d = document.createElement("div"); d.className = "msg " + who; d.textContent = text;
+  log.appendChild(d); log.scrollTop = log.scrollHeight; return d;
+}
+function statusToSystems(text) {
+  if (/internet|página/i.test(text)) sys("net", "ACTIVO", 90);
+  else if (/archivo|proyecto/i.test(text)) sys("web", "CONSTRUYE", 95);
+  else if (/agenda|memoria/i.test(text)) sys("mem", "ACTIVO", 85);
+}
+
+let controller = null, currentTurn = Promise.resolve();
+function interrupt() {
+  if (!busy && !talking()) return;
+  shutUp(); controller?.abort(); proto("Interrumpido por el Señor");
+}
+async function ask(text) {
+  text = text.trim(); if (!text) return;
+  if (busy || talking()) { interrupt(); await currentTurn; }
+  currentTurn = runTurn(text); return currentTurn;
+}
+async function runTurn(text) {
+  busy = true; spokeThisTurn = false; recentSpoken = ""; speakBuf = "";
+  const ctl = controller = new AbortController();
+  $("#q").value = ""; addMsg("yo", text); setState("thinking"); proto("Orden recibida");
+  const out = addMsg("jarvis", "");
+  try {
+    const res = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mensaje: text }), signal: ctl.signal });
+    const reader = res.body.getReader(), dec = new TextDecoder(); let b = "";
+    while (true) {
+      const { value, done } = await reader.read(); if (done) break;
+      b += dec.decode(value, { stream: true });
+      const evs = b.split("\n\n"); b = evs.pop();
+      for (const ev of evs) {
+        if (!ev.startsWith("data: ")) continue;
+        const { type, data } = JSON.parse(ev.slice(6));
+        if (type === "text") { out.textContent += data; speakChunk(data, false); log.scrollTop = log.scrollHeight; }
+        else if (type === "status") { statusEl.textContent = data; proto(data.replace("…", "")); statusToSystems(data); if (!spokeThisTurn && !out.textContent) say("Un momento, " + JEFE + "."); }
+        else if (type === "archivo") { proto("Archivo creado: " + data); if (/\.html?$/i.test(data)) openScreen(data); }
+        else if (type === "refresh") refresh();
+        else if (type === "error") { out.textContent += "\n⚠ " + data; proto("Error en el núcleo"); }
+      }
+    }
+    speakChunk("", true); proto("Respuesta entregada");
+  } catch (e) {
+    if (ctl.signal.aborted) out.textContent += out.textContent ? " —" : "—";
+    else { out.textContent += "\n⚠ Sin conexión con el núcleo: " + e.message; proto("Conexión perdida"); }
+  }
+  busy = false; refresh();
+  ["web", "net", "mem"].forEach((k) => sys(k, "LISTO", 30));
+  if (!talking()) setState(convMode ? "listening" : "idle");
+}
+$("#f").onsubmit = (e) => { e.preventDefault(); ask($("#q").value); };
+$("#reset").onclick = async () => { interrupt(); await fetch("/api/reiniciar", { method: "POST", body: "{}" }); log.innerHTML = ""; proto("Nueva sesión iniciada"); addMsg("jarvis", "Sesión reiniciada, " + JEFE + ". Su agenda y memoria siguen intactas."); };
+
+/* ═════════════ Pantalla holográfica ═════════════ */
+const fileUrl = (p) => "/proyectos/" + p.split("/").map(encodeURIComponent).join("/");
+function openScreen(p) {
+  $("#scrTitle").textContent = p; $("#scrFrame").src = fileUrl(p) + "?t=" + Date.now();
+  $("#screen").classList.add("open"); proto("Mostrando en pantalla: " + p);
+}
+$("#scrClose").onclick = () => { $("#screen").classList.remove("open"); $("#scrFrame").src = "about:blank"; };
+$("#scrNew").onclick = () => open(fileUrl($("#scrTitle").textContent), "_blank");
+addEventListener("keydown", (e) => { if (e.key === "Escape") $("#scrClose").click(); });
+
+/* ═════════════ Paneles ═════════════ */
+function fill(ul, items, render, empty) {
+  ul.innerHTML = "";
+  if (!items.length) { ul.innerHTML = `<li class="muted">${empty}</li>`; return; }
+  for (const it of items) { const li = document.createElement("li"); render(li, it); ul.appendChild(li); }
+}
+async function refresh() {
+  try {
+    const s = await (await fetch("/api/estado")).json();
+    if (s.nombre) JEFE = s.nombre;
+    const pend = s.tareas.filter((t) => !t.hecha).length; $("#nTareas").textContent = pend;
+    fill($("#tareas"), s.tareas, (li, t) => { li.append(`#${t.id} ${t.titulo}`); if (t.cuando) { const sm = document.createElement("small"); sm.textContent = t.cuando; li.appendChild(sm); } if (t.hecha) li.className = "done"; }, "Agenda despejada.");
+    $("#nProy").textContent = s.proyectos.length;
+    fill($("#proyectos"), s.proyectos, (li, p) => { const a = document.createElement("a"); a.textContent = p; a.onclick = () => /\.html?$/i.test(p) ? openScreen(p) : open(fileUrl(p), "_blank"); li.appendChild(a); }, "Aún no hay proyectos.");
+    fill($("#memoria"), s.recuerdos.slice(-8).reverse(), (li, r) => li.textContent = r.dato, "Sin recuerdos aún.");
+  } catch { proto("Núcleo fuera de línea"); }
+}
+
+/* ═════════════ Arranque ═════════════ */
+["Sistema iniciado", "Núcleo cognitivo conectado", "Red de búsqueda lista", "Fábrica de proyectos lista", "Esperando órdenes"].forEach((m, i) => setTimeout(() => proto(m), 250 * i));
+refresh(); setState("idle");
+setTimeout(() => addMsg("jarvis", "Buenas, " + JEFE + ". Todos los sistemas en línea. ¿Qué conquistamos hoy?"), 900);
+</script>
+</body>
+</html>

@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Empresa</title>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root { --c: #0b5cff; --ink: #0e1116; --mut: #5d6470; --bg: #ffffff; --soft: #f4f6f9; --line: #e6e9ee; }
+  * { box-sizing: border-box; } body { margin: 0; color: var(--ink); background: var(--bg); font: 16px/1.6 Inter, system-ui, sans-serif; }
+  .wrap { max-width: 1140px; margin: 0 auto; padding: 0 max(20px, env(safe-area-inset-left)); } a { color: inherit; }
+  header { position: sticky; top: 0; z-index: 5; background: rgba(255,255,255,.88); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+  header .wrap { display: flex; align-items: center; height: 70px; gap: 24px; } .logo { font: 800 22px Sora, sans-serif; letter-spacing: -.02em; }
+  .logo i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; background: var(--c); margin-right: 8px; transform: rotate(45deg); }
+  nav { margin-left: auto; display: flex; gap: 24px; font-size: 14px; color: var(--mut); } nav a { text-decoration: none; }
+  .btn { display: inline-block; background: var(--c); color: #fff; padding: 12px 22px; border-radius: 10px; text-decoration: none; font-weight: 600; font-size: 15px; }
+  .btn.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+  .hero { padding: 96px 0 80px; background: radial-gradient(900px 400px at 85% -10%, color-mix(in srgb, var(--c) 18%, transparent), transparent), var(--bg); }
+  .tag { display: inline-block; font: 600 12px Inter; letter-spacing: .12em; text-transform: uppercase; color: var(--c); background: color-mix(in srgb, var(--c) 10%, #fff); padding: 6px 12px; border-radius: 999px; }
+  h1 { font: 800 clamp(38px, 6vw, 64px)/1.05 Sora, sans-serif; letter-spacing: -.035em; margin: 18px 0; max-width: 16ch; text-wrap: balance; }
+  .hero p { font-size: 19px; color: var(--mut); max-width: 56ch; } .acts { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 28px; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 56px; } .stat { border-left: 3px solid var(--c); padding-left: 16px; }
+  .stat b { display: block; font: 800 30px Sora, sans-serif; } .stat span { color: var(--mut); font-size: 14px; }
+  section { padding: 84px 0; } section.soft { background: var(--soft); } h2 { font: 800 clamp(28px, 4vw, 40px) Sora, sans-serif; letter-spacing: -.03em; margin: 0 0 12px; }
+  .lead { color: var(--mut); max-width: 60ch; margin-bottom: 40px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 20px; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 26px; } .card .ic { font-size: 30px; }
+  .card h3 { font: 700 19px Sora, sans-serif; margin: 12px 0 6px; } .card p { color: var(--mut); margin: 0; font-size: 15px; }
+  .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 20px; counter-reset: s; }
+  .step { counter-increment: s; padding: 24px; border-radius: 16px; background: #fff; border: 1px solid var(--line); }
+  .step::before { content: counter(s, decimal-leading-zero); font: 800 14px Sora; color: var(--c); } .step h3 { margin: 8px 0 4px; font: 700 18px Sora; } .step p { margin: 0; color: var(--mut); font-size: 15px; }
+  .plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 20px; }
+  .plan { border: 1px solid var(--line); border-radius: 18px; padding: 28px; background: #fff; display: flex; flex-direction: column; gap: 10px; }
+  .plan.top { border: 2px solid var(--c); box-shadow: 0 24px 50px -28px var(--c); } .plan .p { font: 800 34px Sora; } .plan ul { padding-left: 18px; color: var(--mut); margin: 0; flex: 1; }
+  .cta { background: var(--ink); color: #fff; border-radius: 24px; padding: 56px; display: flex; flex-wrap: wrap; gap: 24px; align-items: center; justify-content: space-between; }
+  .cta h2 { color: #fff; margin: 0; } .cta p { color: #b9c0cb; margin: 6px 0 0; }
+  footer { padding: 36px 0 50px; color: var(--mut); font-size: 14px; border-top: 1px solid var(--line); } footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; }
+  @media (max-width: 760px) { nav { display: none; } .stats { grid-template-columns: 1fr; } .cta { padding: 32px; } }
+</style>
+</head>
+<body>
+<header><div class="wrap"><div class="logo"><i></i><span id="logo"></span></div><nav><a href="#servicios">Servicios</a><a href="#proceso">Cómo trabajamos</a><a href="#precios">Planes</a><a href="#contacto">Contacto</a></nav><a class="btn" id="hcta" href="#contacto">Contáctanos</a></div></header>
+<div class="hero"><div class="wrap"><span class="tag" id="sector"></span><h1 id="titular"></h1><p id="sub"></p><div class="acts"><a class="btn" id="cta1" href="#contacto"></a><a class="btn ghost" href="#servicios">Ver servicios</a></div><div class="stats" id="stats"></div></div></div>
+<section id="servicios"><div class="wrap"><h2>Servicios</h2><p class="lead" id="servLead"></p><div class="cards" id="servicios-list"></div></div></section>
+<section class="soft" id="proceso"><div class="wrap"><h2>Cómo trabajamos</h2><p class="lead">Un proceso claro, de principio a fin.</p><div class="steps" id="pasos"></div></div></section>
+<section id="precios"><div class="wrap"><h2>Planes</h2><p class="lead">Elige el que mejor se adapte a ti.</p><div class="plans" id="planes"></div></div></section>
+<section id="contacto"><div class="wrap"><div class="cta"><div><h2 id="ctaT"></h2><p id="ctaP"></p></div><a class="btn" id="ctaB"></a></div></div></section>
+<footer><div class="wrap"><span>© <span id="year"></span> <span id="fname"></span></span><span id="fcontact"></span></div></footer>
+<script>
+const D = /*DATOS*/{};
+const $ = (s) => document.querySelector(s);
+const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+document.title = D.nombre; document.documentElement.style.setProperty("--c", D.color || "#0b5cff");
+$("#logo").textContent = $("#fname").textContent = D.nombre; $("#sector").textContent = D.sector || "";
+$("#titular").textContent = D.titular; $("#sub").textContent = D.descripcion; $("#year").textContent = new Date().getFullYear();
+$("#servLead").textContent = D.propuesta || "";
+const contacto = D.whatsapp ? `https://wa.me/${String(D.whatsapp).replace(/\D/g, "")}?text=${encodeURIComponent("Hola " + D.nombre + ", me interesa su servicio.")}` : (D.email ? "mailto:" + D.email : "#");
+for (const b of ["#cta1", "#ctaB"]) { $(b).href = contacto; $(b).textContent = D.boton || "Agenda una llamada"; } $("#hcta").href = contacto;
+$("#ctaT").textContent = D.cierre || "¿Listo para empezar?"; $("#ctaP").textContent = D.cierreSub || "Respondemos el mismo día.";
+$("#fcontact").textContent = [D.whatsapp && "WhatsApp +" + D.whatsapp, D.email, D.ciudad].filter(Boolean).join(" · ");
+for (const [n, t] of D.cifras || []) { const s = el("div", "stat"); s.append(el("b", "", n), el("span", "", t)); $("#stats").append(s); }
+for (const s of D.servicios || []) { const c = el("div", "card"); c.append(el("div", "ic", s.icono || "◆"), el("h3", "", s.nombre), el("p", "", s.descripcion)); $("#servicios-list").append(c); }
+for (const p of D.pasos || []) { const c = el("div", "step"); c.append(el("h3", "", p.titulo), el("p", "", p.descripcion)); $("#pasos").append(c); }
+if (!(D.pasos || []).length) $("#proceso").remove();
+(D.planes || []).forEach((p, i) => { const c = el("div", "plan" + (p.destacado ? " top" : "")); const ul = el("ul"); for (const f of p.incluye || []) ul.append(el("li", "", f));
+  const a = el("a", "btn", "Elegir"); a.href = contacto; c.append(el("h3", "", p.nombre), el("div", "p", p.precio), ul, a); $("#planes").append(c); });
+if (!(D.planes || []).length) $("#precios").remove();
+</script>
+</body>
+</html>
