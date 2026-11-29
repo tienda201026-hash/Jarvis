@@ -154,7 +154,7 @@
   </div>
 </section>
 
-<div id="screen"><div class="bar">PANTALLA ▸ <span id="scrTitle"></span><button id="scrShare" hidden>COMPARTIR</button><button id="scrNew">ABRIR EN PESTAÑA</button><button id="scrClose">CERRAR ✕</button></div><iframe id="scrFrame" title="Vista previa del proyecto"></iframe><video id="scrVideo" controls playsinline hidden></video></div>
+<div id="screen"><div class="bar">PANTALLA ▸ <span id="scrTitle"></span><button id="scrCopy" hidden>COPIAR TEXTO</button><button id="scrShare" hidden>COMPARTIR</button><button id="scrNew">ABRIR EN PESTAÑA</button><button id="scrClose">CERRAR ✕</button></div><iframe id="scrFrame" title="Vista previa del proyecto"></iframe><video id="scrVideo" controls playsinline hidden></video></div>
 
 <script>
 const $ = (s) => document.querySelector(s);
@@ -520,8 +520,20 @@ function mostrar(url, titulo, video) {
   const compartible = video && navigator.canShare && MOVIL;
   $("#scrShare").hidden = !compartible;
   pantallaBlob = compartible ? fetch(url).then((r) => r.blob()) : null;
+  // Texto de la publicación (título, descripción y hashtags) guardado junto al vídeo al montarlo
+  pantallaTexto = ""; $("#scrCopy").hidden = true;
+  if (video) fetch(url.replace(/\.[^./]+$/, ".json")).then((r) => (r.ok ? r.json() : null)).then((p) => {
+    if (!p) return;
+    pantallaTexto = [p.titulo, p.descripcion, (p.hashtags || []).join(" ")].filter(Boolean).join("\n\n");
+    $("#scrCopy").hidden = !pantallaTexto;
+  }).catch(() => {});
   $("#screen").classList.add("open");
 }
+let pantallaTexto = "";
+$("#scrCopy").onclick = async () => {
+  try { await navigator.clipboard.writeText(pantallaTexto); proto("Texto copiado: péguelo en la publicación"); }
+  catch { proto("No pude copiar el texto"); }
+};
 function openScreen(p) { pantallaArchivo = p; mostrar(fileUrl(p) + (esVideo(p) ? "" : "?t=" + Date.now()), p, esVideo(p)); proto("Mostrando en pantalla: " + p); }
 $("#scrClose").onclick = () => { $("#screen").classList.remove("open"); $("#scrFrame").src = "about:blank"; const v = $("#scrVideo"); v.pause(); v.removeAttribute("src"); v.load(); pantallaBlob = null; };
 $("#scrNew").onclick = () => open(pantallaUrl, "_blank");
@@ -542,6 +554,20 @@ function fill(ul, items, render, empty) {
   if (!items.length) { ul.innerHTML = `<li class="muted">${empty}</li>`; return; }
   for (const it of items) { const li = document.createElement("li"); render(li, it); ul.appendChild(li); }
 }
+// Clips de vídeo con IA: avisa en voz alta cuando uno termina (se generan en segundo plano)
+let clipsVistos = null, clipsPendientes = false;
+function avisarClips(lista = []) {
+  const antes = clipsVistos;
+  clipsVistos = Object.fromEntries(lista.map((t) => [t.id, t.estado]));
+  clipsPendientes = lista.some((t) => ["enviando", "en_cola", "generando"].includes(t.estado));
+  if (!antes) return;
+  for (const t of lista) {
+    if (antes[t.id] === t.estado) continue;
+    if (t.estado === "listo") { proto(`Clip #${t.id} listo`); if (!busy && !talking()) say(`El clip ${t.id} está listo, ${JEFE}.`); }
+    else if (t.estado === "error") proto(`Clip #${t.id} falló: ${t.error || ""}`);
+  }
+}
+setInterval(() => { if (clipsPendientes && !busy) refresh(); }, 15000);
 let movilVisto = null;
 function movilEstado(m) {
   if (!m) return;
@@ -557,6 +583,7 @@ async function refresh() {
     if (r.status === 401) { location.href = "/entrar?volver=/"; return; }
     const s = await r.json();
     movilEstado(s.movil);
+    avisarClips(s.videos);
     if (s.nombre) JEFE = s.nombre;
     const pend = s.tareas.filter((t) => !t.hecha).length; $("#nTareas").textContent = pend;
     fill($("#tareas"), s.tareas, (li, t) => { li.append(`#${t.id} ${t.titulo}`); if (t.cuando) { const sm = document.createElement("small"); sm.textContent = t.cuando; li.appendChild(sm); } if (t.hecha) li.className = "done"; }, "Agenda despejada.");

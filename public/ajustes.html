@@ -186,6 +186,55 @@
     </details>
   </section>
 
+  <!-- ═══════════ VÍDEO CON IA ═══════════ -->
+  <section id="video">
+    <h2>Vídeo con IA</h2>
+    <p class="lead">Jarvis genera clips verticales, los monta con subtítulos y los deja listos para publicar. Cada clip cuesta dinero (se paga al proveedor): por eso hay un límite diario.</p>
+    <div class="fila"><span class="estado" id="vEstado">—</span><span class="muted" id="vDetalle"></span></div>
+    <p class="muted" id="vEstilo"></p>
+    <details id="dFal">
+      <summary>fal.ai — Veo 3.1, Kling O3 y Seedance 2.0 con una sola clave <span class="muted" id="falEstado"></span></summary>
+      <ol>
+        <li>Cree una cuenta en <a class="btn" href="https://fal.ai/dashboard" target="_blank" rel="noopener">fal.ai</a> y añada saldo en <b>Billing</b> (se paga por segundo de vídeo).</li>
+        <li><b>API Keys</b> → <b>Create key</b> → copie la clave y péguela aquí.</li>
+      </ol>
+      <form class="fClave" data-clave="FAL_KEY"><label>Clave de fal.ai (FAL_KEY)</label><input type="password" autocomplete="off" spellcheck="false"><div class="fila" style="margin-top:10px"><button class="prim">GUARDAR</button><button type="button" class="quitar">QUITAR</button></div><p class="msg"></p></form>
+    </details>
+    <details id="dGoogle">
+      <summary>Google AI Studio — Gemini Omni (opcional) <span class="muted" id="googleEstado"></span></summary>
+      <ol>
+        <li>Entre en <a class="btn" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com</a> → <b>Create API key</b>.</li>
+        <li>Active la facturación del proyecto (el vídeo no es gratis) y pegue la clave aquí.</li>
+      </ol>
+      <form class="fClave" data-clave="GEMINI_API_KEY"><label>Clave de Google (GEMINI_API_KEY)</label><input type="password" autocomplete="off" spellcheck="false"><div class="fila" style="margin-top:10px"><button class="prim">GUARDAR</button><button type="button" class="quitar">QUITAR</button></div><p class="msg"></p></form>
+    </details>
+  </section>
+
+  <!-- ═══════════ YOUTUBE ═══════════ -->
+  <section id="youtube">
+    <h2>YouTube Shorts</h2>
+    <p class="lead">Jarvis sube sus Shorts al canal. Por defecto en <b>privado</b>, para que usted los revise; se pueden programar. Nunca se guarda su contraseña de Google, solo un permiso que puede retirar cuando quiera.</p>
+    <div class="fila"><span class="estado" id="yEstado">—</span><span class="muted" id="yDetalle"></span></div>
+    <div class="fila" style="margin-top:10px"><button class="prim" id="yConectar" hidden>CONECTAR CON YOUTUBE</button><button id="yQuitar" hidden>DESCONECTAR</button></div>
+    <p class="msg" id="mYoutube"></p>
+    <details id="dYoutube">
+      <summary>Preparar el permiso de Google (10 minutos, una sola vez)</summary>
+      <ol>
+        <li>Entre en <a class="btn" href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">console.cloud.google.com</a> con la cuenta del canal → cree un proyecto llamado <b>Jarvis</b>.</li>
+        <li>Menú → <b>APIs y servicios → Biblioteca</b> → busque <b>YouTube Data API v3</b> → <b>Habilitar</b>.</li>
+        <li><b>Google Auth Platform</b> (pantalla de consentimiento) → Comenzar → nombre <i>Jarvis</i>, su correo → público <b>Externo</b> → en <b>Público</b> añada su Gmail como usuario de prueba → luego pulse <b>Publicar app</b> (si no, el permiso caduca cada 7 días).</li>
+        <li><b>Clientes</b> → <b>Crear cliente</b> → tipo <b>App de escritorio</b> → copie el <b>ID de cliente</b> y el <b>Secreto</b> y péguelos aquí.</li>
+        <li>Pulse <b>CONECTAR CON YOUTUBE</b> en este PC. Si Google avisa "app no verificada": <b>Configuración avanzada → Ir a Jarvis</b> (es su propia app).</li>
+      </ol>
+      <form id="fYoutube" autocomplete="off">
+        <label for="yId">ID de cliente (…apps.googleusercontent.com)</label><input id="yId" spellcheck="false" autocapitalize="off">
+        <label for="ySecret">Secreto del cliente</label><input id="ySecret" type="password" spellcheck="false">
+        <button class="prim" style="margin-top:12px">GUARDAR CLIENTE</button>
+      </form>
+      <p class="nota">YouTube puede dejar en privado los vídeos que suben apps nuevas sin verificar hasta que pasan una revisión gratuita de Google. Jarvis sube en privado igualmente: usted los publica desde YouTube Studio con un toque.</p>
+    </details>
+  </section>
+
   <div id="extra"></div>
 </div>
 
@@ -233,8 +282,64 @@ function pintar(s) {
   $("#salir").hidden = s.local;
   $("#nSesiones").textContent = s.sesiones ?? 0;
   pintarShopify(s.shopify || {});
+  pintarVideo(s.video || {}, s.claves || {});
+  pintarYoutube(s.youtube || {});
   if (window.pintarExtra) window.pintarExtra(s);
 }
+
+function pintarVideo(v, claves) {
+  const listos = (v.modelos || []).filter((m) => m.disponible).map((m) => m.nombre);
+  const e = $("#vEstado");
+  e.textContent = listos.length ? "Listo" : "Falta una clave";
+  e.className = "estado " + (listos.length ? "ok" : "warn");
+  $("#vDetalle").textContent = listos.length ? `${listos.join(", ")} · hoy ${v.hoy}/${v.limite} clips` : "Añada la clave de fal.ai (recomendado) o la de Google.";
+  $("#vEstilo").innerHTML = v.estilo ? `Estilo de la casa: <b></b> — <span></span>` : "Estilo de la casa: pendiente. Pase a Jarvis sus vídeos de referencia y lo guardará.";
+  if (v.estilo) { $("#vEstilo b").textContent = v.estilo.nombre; $("#vEstilo span").textContent = v.estilo.descripcion || ""; }
+  for (const [k, id] of [["FAL_KEY", "#falEstado"], ["GEMINI_API_KEY", "#googleEstado"]]) {
+    const c = claves[k] || {};
+    $(id).textContent = c.configurada ? `— configurada (${c.final})` : "";
+    document.querySelector(`.fClave[data-clave="${k}"] .quitar`).hidden = !c.configurada;
+  }
+}
+document.querySelectorAll(".fClave").forEach((f) => {
+  const msg = (t, ok) => { const m = f.querySelector(".msg"); m.textContent = t; m.className = "msg " + (ok ? "ok" : "mal"); };
+  f.onsubmit = (ev) => { ev.preventDefault(); enviar(f.querySelector("button.prim"), async () => {
+    const v = f.querySelector("input").value.trim();
+    if (v.length < 16) return msg("Esa clave parece incompleta.", false);
+    try { await api("/api/claves", { nombre: f.dataset.clave, valor: v }); f.querySelector("input").value = ""; msg("Guardada.", true); refrescar(); }
+    catch (e) { msg(e.message, false); }
+  }); };
+  f.querySelector(".quitar").onclick = () => enviar(f.querySelector(".quitar"), async () => {
+    try { await api("/api/claves", { nombre: f.dataset.clave, valor: "" }); msg("Quitada.", true); refrescar(); } catch (e) { msg(e.message, false); }
+  });
+});
+
+let youtubeAbierto = null;
+function pintarYoutube(y) {
+  const e = $("#yEstado");
+  e.textContent = y.conectado ? "Conectado" : y.cliente ? "Falta conectar" : "Sin preparar";
+  e.className = "estado " + (y.conectado ? "ok" : "warn");
+  $("#yDetalle").textContent = y.conectado && y.canal ? `Canal: ${y.canal.titulo}` : y.error || "";
+  $("#yConectar").hidden = !y.cliente || y.conectado;
+  $("#yQuitar").hidden = !y.conectado;
+  if (youtubeAbierto === null) { youtubeAbierto = !y.cliente; $("#dYoutube").open = youtubeAbierto; }
+}
+$("#fYoutube").onsubmit = (ev) => { ev.preventDefault(); enviar(ev.submitter || $("#fYoutube button"), async () => {
+  try { const j = await api("/api/youtube/cliente", { client_id: $("#yId").value, client_secret: $("#ySecret").value }); $("#ySecret").value = ""; mensaje("#mYoutube", j.mensaje, true); $("#dYoutube").open = false; refrescar(); }
+  catch (e) { mensaje("#mYoutube", e.message, false); }
+}); };
+$("#yConectar").onclick = () => enviar($("#yConectar"), async () => {
+  try {
+    const j = await api("/api/youtube/autorizar", {});
+    window.open(j.url, "_blank", "noopener");
+    mensaje("#mYoutube", "Acepte el permiso en la pestaña de Google; luego vuelva aquí.", true);
+    setTimeout(refrescar, 8000);
+  } catch (e) { mensaje("#mYoutube", e.message, false); }
+});
+$("#yQuitar").onclick = () => enviar($("#yQuitar"), async () => {
+  if (!confirm("¿Desconectar YouTube? Jarvis retirará su permiso en Google.")) return;
+  try { const j = await api("/api/youtube/desconectar", {}); mensaje("#mYoutube", j.mensaje, true); refrescar(); } catch (e) { mensaje("#mYoutube", e.message, false); }
+});
 
 let shopifyAbierto = null;
 function pintarShopify(sh) {

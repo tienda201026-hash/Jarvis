@@ -14,6 +14,9 @@ import { guiasSkills, usarSkill, instalarSkill, quitarSkill, listarSkills } from
 import * as acceso from "./herramientas/acceso.mjs";
 import { iniciarTunel, detenerTunel, reiniciarTunel, estadoTunel, alCambiarTunel } from "./herramientas/tunel.mjs";
 import { estadoClaves, guardarClave } from "./herramientas/config.mjs";
+import { generarClip, estadoClips, estadoVideo, reanudarClips, verEstilo, guardarEstilo } from "./herramientas/video-ia.mjs";
+import { montarVideo } from "./herramientas/montaje.mjs";
+import { estadoYoutube, guardarClienteYoutube, urlAutorizacion, completarAutorizacion, desconectarYoutube, subirShort } from "./herramientas/youtube.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(HERE, "public");
@@ -33,6 +36,8 @@ try {
 const USAR_CLAUDE = Boolean(process.env.ANTHROPIC_API_KEY);
 const OLLAMA = process.env.OLLAMA_URL || "http://127.0.0.1:11434";
 const MODELO_LOCAL = process.env.JARVIS_MODELO_LOCAL || "qwen2.5:3b";
+// Memoria de trabajo del cerebro local: instrucciones + herramientas + skills ya pasan de 4.000 tokens (el mínimo de Ollama).
+const CONTEXTO_LOCAL = Number(process.env.JARVIS_CONTEXTO_LOCAL || 16384);
 const client = USAR_CLAUDE ? new Anthropic() : null;
 
 // Si OpenJarvis está instalado, le pasa las skills, la voz y Shopify (llegan solas desde GitHub).
@@ -56,6 +61,7 @@ Cómo trabajas:
 - Agenda y tareas: usa agregar_tarea, completar_tarea y ver_tareas. Usa recordar para guardar datos importantes de tu jefe (preferencias, metas, nombres) y tenlos en cuenta.
 - NEGOCIO PRINCIPAL: tu jefe está lanzando un negocio de dropshipping orgánico (tienda Shopify "ThermoCup", en CHF, Suiza). Tu misión nº1 es generarle ventas: encontrar productos ganadores, crear fichas que conviertan, guiones de shorts virales y analizar resultados. Para la tienda real usa las herramientas shopify_* (los productos nuevos se crean en BORRADOR salvo que pida publicarlos). Si Shopify no está conectado, dile en una frase que lo conecte en AJUSTES → Tienda Shopify pegando el Client ID y el Secret de su app de dev.shopify.com (o que te los dé y usas conectar_shopify).
 - Skills: sigue las de <habilidades_activas>; si otra de <skills_disponibles> encaja, cárgala con usar_skill. Si tu jefe te pasa un enlace de GitHub con una skill, instálala con instalar_skill.
+- VÍDEO CON IA Y SHORTS: video_generar crea clips verticales (CUESTA DINERO: antes confirma cuántos clips y el modelo; prompts en inglés; usa la foto real del producto como imagen para que salga idéntico), video_estado los sigue, video_montar une clips con subtítulos/voz/música y youtube_subir los sube como Short (en PRIVADO salvo que pida otra cosa). Si tu jefe describe un estilo de vídeo o pasa referencias, guárdalo con video_estilo. Nunca prometas en un vídeo funciones que el producto no tiene.
 - Móvil: tu jefe puede hablarte desde su teléfono por un enlace HTTPS con contraseña. Si pregunta por el enlace o cómo usarte en el móvil, usa ver_enlace_movil; los atajos "Oye Siri, Jarvis" y "Hey Google, abre Jarvis" se explican en AJUSTES.
 - Sé honesto: si algo no lo puedes hacer (por ejemplo, pagar algo o publicar en internet sin credenciales), dilo y ofrece la mejor alternativa.`;
 
@@ -181,6 +187,37 @@ const EXTRA = {
   instalar_skill: { description: "Instala una skill nueva desde un enlace de GitHub (carpeta con SKILL.md o el archivo SKILL.md). Úsala cuando el jefe diga 'agrégate/instala esta skill'.", input_schema: { type: "object", required: ["url"], properties: { url: { type: "string" } } }, run: (a) => instalarSkill(a.url) },
   quitar_skill: { description: "Elimina una skill instalada por el jefe.", input_schema: { type: "object", required: ["nombre"], properties: { nombre: { type: "string" } } }, run: (a) => quitarSkill(a.nombre) },
   ver_skills: { description: "Lista las skills que tiene Jarvis.", input_schema: { type: "object", properties: {} }, run: () => listarSkills() },
+  video_generar: {
+    description: "Genera UN clip de vídeo vertical 9:16 con IA. CUESTA DINERO: antes confirma con el jefe cuántos clips y qué modelo. Modelos: veo3.1 (Google Veo 3.1, admite solo texto), kling-o3, seedance-2 (necesitan imagen; admiten último fotograma) y omni (Google Gemini Omni). Tarda 2–6 min en segundo plano; el HUD avisa al terminar. Prompt en INGLÉS: sujeto + acción + entorno + cámara + luz. imagen = foto de partida (ruta dentro de proyectos/ o URL https, p. ej. la foto del producto en Shopify) para que el producto salga idéntico.",
+    input_schema: { type: "object", required: ["prompt"], properties: {
+      prompt: { type: "string" }, imagen: { type: "string" }, imagen_final: { type: "string", description: "último fotograma (kling-o3, seedance-2, omni)" },
+      duracion: { type: "integer", description: "segundos: veo3.1 4/6/8; kling-o3 3–15; seedance-2 4–15; omni 3–15" },
+      modelo: { type: "string", enum: ["veo3.1", "kling-o3", "seedance-2", "omni"] },
+      proyecto: { type: "string", description: "carpeta del vídeo, p. ej. thermocup-navidad" },
+      audio: { type: "boolean" }, negativo: { type: "string" }, resolucion: { type: "string", enum: ["720p", "1080p"] } } },
+    run: generarClip,
+  },
+  video_estado: { description: "Estado de los clips de vídeo con IA (los últimos, o uno por id).", input_schema: { type: "object", properties: { id: { type: "integer" } } }, run: (a) => estadoClips(a.id) },
+  video_montar: {
+    description: "Monta un Short vertical 1080×1920 uniendo clips en orden (rutas dentro de proyectos/, p. ej. videos/thermocup/clip-001.mp4), con subtítulos grandes (un texto por clip, \"\" para ninguno, o [{texto, desde, hasta}]), voz en off y música opcionales (audio dentro de proyectos/). Guarda título, descripción y hashtags para publicarlo.",
+    input_schema: { type: "object", required: ["clips"], properties: {
+      clips: { type: "array", items: { type: "string" } }, textos: { type: "array", items: {} },
+      voz: { type: "string" }, musica: { type: "string" }, volumen_musica: { type: "number", description: "0–1, por defecto 0.15" },
+      titulo: { type: "string" }, descripcion: { type: "string" }, hashtags: { type: "array", items: { type: "string" } }, proyecto: { type: "string" } } },
+    run: montarVideo,
+  },
+  youtube_subir: {
+    description: "Sube un vídeo de proyectos/ a YouTube como Short. Por defecto en PRIVADO para que el jefe lo revise; 'public' o 'unlisted' solo si lo pide; publicar_en (fecha ISO) para programarlo. Marca contenido sintético si se hizo con IA.",
+    input_schema: { type: "object", required: ["archivo"], properties: {
+      archivo: { type: "string" }, titulo: { type: "string" }, descripcion: { type: "string" }, etiquetas: { type: "array", items: { type: "string" } },
+      privacidad: { type: "string", enum: ["private", "unlisted", "public"] }, publicar_en: { type: "string" }, sintetico: { type: "boolean" } } },
+    run: subirShort,
+  },
+  video_estilo: {
+    description: "Ve o guarda el ESTILO DE VÍDEO de la casa, que se aplica a cada clip nuevo. Úsala cuando el jefe describa el estilo o pase vídeos de referencia: nombre, descripcion, prompt_base (en inglés, se añade a cada prompt), negativo, modelo, duracion, audio, referencias (enlaces).",
+    input_schema: { type: "object", properties: { accion: { type: "string", enum: ["ver", "guardar"] }, nombre: { type: "string" }, descripcion: { type: "string" }, prompt_base: { type: "string" }, negativo: { type: "string" }, modelo: { type: "string" }, duracion: { type: "integer" }, audio: { type: "boolean" }, referencias: { type: "array", items: { type: "string" } } } },
+    run: async (a) => (a.accion === "guardar" ? guardarEstilo(a) : JSON.stringify((await verEstilo()) || "Aún no hay estilo de vídeo: el jefe enviará sus referencias.")),
+  },
   ver_enlace_movil: {
     description: "Dice el enlace HTTPS para usar Jarvis desde el móvil y si está activo.",
     input_schema: { type: "object", properties: {} },
@@ -280,6 +317,15 @@ async function runTool(name, input) {
   }
 }
 
+// Lo que el HUD muestra mientras Jarvis usa cada herramienta
+const ETIQUETAS = {
+  crear_tienda: "Construyendo la tienda…", crear_pagina_empresa: "Construyendo la web…", crear_documento: "Redactando el documento…",
+  crear_archivo: "Construyendo archivo…", leer_archivo: "Leyendo proyecto…", listar_proyectos: "Revisando proyectos…",
+  agregar_tarea: "Actualizando agenda…", completar_tarea: "Actualizando agenda…", ver_tareas: "Consultando agenda…", recordar: "Guardando en memoria…",
+  video_generar: "Encargando el clip de vídeo…", video_estado: "Revisando los clips…", video_montar: "Montando el vídeo…",
+  youtube_subir: "Subiendo a YouTube…", video_estilo: "Revisando el estilo de vídeo…", conectar_shopify: "Conectando con Shopify…",
+};
+
 // ───────────────────────── Bucle del agente ─────────────────────────
 const conversations = new Map(); // id → messages[]
 const locks = new Map();         // id → turno en curso
@@ -321,7 +367,7 @@ async function jarvisTurn(convId, userText, send, signal) {
       if (ev.type === "content_block_start") {
         const b = ev.content_block;
         if (b.type === "server_tool_use") send("status", b.name === "web_search" ? "Buscando en internet…" : "Leyendo página web…");
-        if (b.type === "tool_use") send("status", { crear_tienda: "Construyendo la tienda…", crear_pagina_empresa: "Construyendo la web…", crear_documento: "Redactando el documento…", crear_archivo: "Construyendo archivo…", leer_archivo: "Leyendo proyecto…", listar_proyectos: "Revisando proyectos…", agregar_tarea: "Actualizando agenda…", completar_tarea: "Actualizando agenda…", ver_tareas: "Consultando agenda…", recordar: "Guardando en memoria…" }[b.name] || "Ejecutando…");
+        if (b.type === "tool_use") send("status", ETIQUETAS[b.name] || "Ejecutando…");
       }
     });
 
@@ -376,6 +422,7 @@ Reglas:
 - Para la agenda usa agregar_tarea, completar_tarea y ver_tareas. Usa recordar para guardar datos importantes de tu jefe.
 - Negocio principal de tu jefe: dropshipping orgánico con su tienda Shopify "ThermoCup" (CHF, Suiza). Para la tienda real usa las herramientas shopify_*. Si te pasa un enlace de GitHub con una skill, usa instalar_skill.
 - Si te preguntan por el enlace del móvil, usa ver_enlace_movil.
+- Vídeo con IA: video_generar (cuesta dinero, confirma antes), video_estado, video_montar y youtube_subir (en privado salvo que pida otra cosa).
 - No tienes búsqueda web. Si te piden noticias o precios de hoy, dilo con elegancia y da lo que sepas.`;
 
 const toolsLocal = tools.filter((t) => t.input_schema).map((t) => ({
@@ -384,12 +431,28 @@ const toolsLocal = tools.filter((t) => t.input_schema).map((t) => ({
 }));
 const conversacionesLocal = new Map();
 
+// El cerebro local pequeño a veces no llama a las herramientas y se inventa el estado:
+// si la pregunta va de clips, móvil o tienda, se le da el estado real ya resuelto.
+async function estadoRelevante(texto) {
+  const t = String(texto).toLowerCase();
+  const partes = [];
+  try {
+    if (/clip|v[ií]deo|short|youtube/.test(t)) partes.push("Clips de vídeo: " + (await estadoClips()).replace(/\n/g, "; "));
+    if (/m[oó]vil|celular|tel[eé]fono|enlace|siri|google/.test(t)) partes.push(await EXTRA.ver_enlace_movil.run({}));
+    if (/tienda|shopify|pedido|venta|producto/.test(t)) {
+      const sh = await estadoShopify();
+      partes.push(sh.conectado ? `Shopify conectado a ${sh.nombre || sh.tienda}.` : "Shopify NO está conectado todavía: se conecta en AJUSTES → Tienda Shopify.");
+    }
+  } catch {}
+  return partes.length ? ` Estado real ahora (úsalo, no inventes): ${partes.join(" ")}` : "";
+}
+
 async function jarvisTurnLocal(convId, userText, send, signal) {
   const messages = conversacionesLocal.get(convId) || [];
   conversacionesLocal.set(convId, messages);
   const startLen = messages.length;
   const mem = await loadMemory();
-  const contexto = `[Hora: ${new Date().toLocaleString("es-MX")}. Memoria de tu jefe: ${JSON.stringify(mem.recuerdos.map((r) => r.dato))}. Tareas pendientes: ${JSON.stringify(mem.tareas.filter((t) => !t.hecha))}]`;
+  const contexto = `[Hora: ${new Date().toLocaleString("es-MX")}. Memoria de tu jefe: ${JSON.stringify(mem.recuerdos.map((r) => r.dato))}. Tareas pendientes: ${JSON.stringify(mem.tareas.filter((t) => !t.hecha))}.${await estadoRelevante(userText)}]`;
   messages.push({ role: "user", content: `${userText}\n\n${contexto}${guiasPara(userText)}${await guiasSkills(userText)}` });
   try {
     for (let step = 0; step < 8; step++) {
@@ -397,7 +460,7 @@ async function jarvisTurnLocal(convId, userText, send, signal) {
       try {
         res = await fetch(`${OLLAMA}/api/chat`, {
           method: "POST", signal, headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ model: MODELO_LOCAL, stream: true, keep_alive: "30m", messages: [{ role: "system", content: SYSTEM_LOCAL }, ...messages.slice(-24)], tools: toolsLocal }),
+          body: JSON.stringify({ model: MODELO_LOCAL, stream: true, keep_alive: "30m", options: { num_ctx: CONTEXTO_LOCAL }, messages: [{ role: "system", content: SYSTEM_LOCAL }, ...messages.slice(-24)], tools: toolsLocal }),
         });
       } catch (e) {
         if (signal.aborted) throw e;
@@ -427,7 +490,7 @@ async function jarvisTurnLocal(convId, userText, send, signal) {
         const name = tc.function?.name;
         let args = tc.function?.arguments ?? {};
         if (typeof args === "string") { try { args = JSON.parse(args); } catch { args = {}; } }
-        send("status", { crear_tienda: "Construyendo la tienda…", crear_pagina_empresa: "Construyendo la web…", crear_documento: "Redactando el documento…", crear_archivo: "Construyendo archivo…", agregar_tarea: "Actualizando agenda…", completar_tarea: "Actualizando agenda…", ver_tareas: "Consultando agenda…", recordar: "Guardando en memoria…" }[name] || "Ejecutando…");
+        send("status", ETIQUETAS[name] || "Ejecutando…");
         let out;
         try {
           out = String(await runTool(name, args)).slice(0, 20000);
@@ -526,6 +589,8 @@ async function estadoAjustes(req) {
     tunel: { ...t, qr: t.url ? renderSVG(t.url, { ecc: "M", border: 2, blackColor: "#070103", whiteColor: "#ffffff" }) : null },
     claves: estadoClaves(),
     shopify: await estadoShopify(),
+    video: await estadoVideo(),
+    youtube: await estadoYoutube(),
   };
 }
 
@@ -581,7 +646,7 @@ async function manejar(req, res) {
     if (ruta === "/api/estado") {
       const mem = await loadMemory();
       const t = estadoTunel();
-      return json(res, 200, { ...mem, nombre: NOMBRE, proyectos: await listFiles(PROJECTS), movil: { url: t.url, estado: t.estado, tieneClave: await acceso.tieneClave() } });
+      return json(res, 200, { ...mem, nombre: NOMBRE, proyectos: await listFiles(PROJECTS), movil: { url: t.url, estado: t.estado, tieneClave: await acceso.tieneClave() }, videos: (await estadoVideo()).trabajos });
     }
     if (req.method === "POST" && ruta === "/api/reiniciar") {
       const c = (await readBody(req)).conversacion || "principal";
@@ -632,6 +697,27 @@ async function manejar(req, res) {
       catch (e) { return json(res, 400, { error: e.message }); }
     }
     if (req.method === "POST" && ruta === "/api/shopify/desconectar") return json(res, 200, { ok: true, mensaje: desconectarShopify() });
+    // ── Vídeo con IA y YouTube ──
+    if (ruta === "/api/video/estado") return json(res, 200, await estadoVideo());
+    if (req.method === "POST" && ruta === "/api/video/estilo") return json(res, 200, { ok: true, mensaje: await guardarEstilo(await readBody(req, 50_000)) });
+    if (req.method === "POST" && ruta === "/api/youtube/cliente") {
+      try { return json(res, 200, { ok: true, mensaje: await guardarClienteYoutube(await readBody(req, 10_000)) }); }
+      catch (e) { return json(res, 400, { error: e.message }); }
+    }
+    if (req.method === "POST" && ruta === "/api/youtube/autorizar") {
+      if (!local) return json(res, 403, { error: "Conecte YouTube desde el PC: Google vuelve a Jarvis en ese ordenador." });
+      try { return json(res, 200, { url: await urlAutorizacion(`http://127.0.0.1:${PORT}/oauth/youtube`) }); }
+      catch (e) { return json(res, 400, { error: e.message }); }
+    }
+    if (ruta === "/oauth/youtube") {
+      if (!local) { res.writeHead(403); return res.end(); }
+      let ok = true, texto;
+      try { texto = await completarAutorizacion(Object.fromEntries(url.searchParams)); } catch (e) { ok = false; texto = e.message; }
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+      const seguro = String(texto).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+      return res.end(`<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Jarvis · YouTube</title><body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#070103;color:#ffe3e7;font:17px/1.5 system-ui,sans-serif;text-align:center;padding:24px"><div><p style="font:600 12px ui-monospace,monospace;letter-spacing:.35em;color:${ok ? "#7dffb0" : "#ff6b7d"}">${ok ? "CONECTADO" : "NO SE PUDO CONECTAR"}</p><p>${seguro}</p><p style="color:#c08a93">Ya puede cerrar esta pestaña y volver a Jarvis.</p></div></body></html>`);
+    }
+    if (req.method === "POST" && ruta === "/api/youtube/desconectar") return json(res, 200, { ok: true, mensaje: await desconectarYoutube() });
     if (req.method === "POST" && ruta === "/api/tunel/reiniciar") {
       if (!(await acceso.tieneClave())) return json(res, 409, { error: "Primero cree la contraseña." });
       reiniciarTunel();
@@ -663,6 +749,7 @@ servidor.listen(PORT, HOST, async () => {
   console.log(`\n  ◉ JARVIS en línea → http://localhost:${PORT}\n  Cerebro: ${USAR_CLAUDE ? "Claude (por internet)" : `local gratis (${MODELO_LOCAL})`}\n  (No cierre esta ventana mientras use a Jarvis)\n`);
   if (await acceso.tieneClave()) iniciarTunel(PORT);
   else console.log("  📱 Para usar Jarvis en el móvil: toque AJUSTES y cree su contraseña.\n");
+  reanudarClips().catch(() => {}); // clips de vídeo que quedaron generándose
 });
 alCambiarTunel((t, antes) => {
   if (t.url && t.url !== antes) console.log(`\n  📱 Jarvis en el móvil → ${t.url}\n     ${t.proveedor === "ngrok" ? "(enlace fijo)" : "(enlace temporal: cambia al reiniciar; para uno fijo, AJUSTES → ngrok)"}\n`);

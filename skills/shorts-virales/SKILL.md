@@ -18,3 +18,5 @@ Si el jefe quiere vídeo con IA, añade para cada plano un prompt en inglés lis
 Reglas: ganchos en el idioma del público (Suiza: alemán/francés; preguntar). Nada de promesas falsas ni música con derechos fuera de la biblioteca de la plataforma. Si los guiones son largos, entrégalos con crear_documento ("Guiones de shorts").
 
 Volumen recomendado para testear un producto: 3–5 vídeos al día durante 7–10 días, misma cuenta, ángulos variados.
+
+Cuando el jefe elija un guion, ofrece producirlo con Jarvis (skill video-ia-dropshipping): clips con video_generar (confirmando antes el gasto), montaje con video_montar y subida con youtube_subir o compartir desde el móvil.
