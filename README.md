@@ -10,6 +10,17 @@ Tu asistente personal por voz, con interfaz HUD estilo Iron Man, impulsado por C
 - 📅 **Agenda y tareas** ("Jarvis, agrega reunión con Carlos mañana a las 5").
 - 🧠 **Memoria permanente** de tus metas y preferencias.
 
+## 🛒 Modo dropshipping (ThermoCup)
+- **Escucha sola**: al abrir Jarvis ya le está escuchando; solo hable. (La primera vez el navegador pide permiso de micrófono.)
+- **Shopify real**: productos, pedidos, ventas y códigos de descuento de su tienda. Los productos nuevos se crean en **borrador** hasta que usted diga "publícalo".
+  Para conectarlo, una sola vez: en Shopify cree una app en el **Dev Dashboard** (dev.shopify.com) con permisos `read_products, write_products, read_orders, write_discounts, read_publications, write_publications`, instálela en su tienda y dígale/escríbale a Jarvis: *"conecta mi tienda xzhjrp-pk.myshopify.com con client_id … y client_secret …"*. Se guarda en `memoria/shopify.json` (nunca se sube a GitHub).
+- **14 skills de dropshipping** en `skills/`: producto ganador, fichas de producto, shorts virales, vídeo con IA, plan orgánico 30 días, tienda que convierte, proveedores, marca y logo, SEO, emails, competencia, microinfluencers, análisis de ventas y atención al cliente.
+- **Skills nuevas sin descargar nada**: dígale *"Jarvis, instala esta skill: <enlace de GitHub>"*. O pídaselas a Claude: las sube a este repo y Jarvis las recibe solo la próxima vez que lo abra.
+
+## 🧠 OpenJarvis (opcional, motor local de Stanford)
+Si quiere además el motor de [OpenJarvis](https://openjarvis.stanford.edu/): ejecute una sola vez `openjarvis/Instalar-OpenJarvis-Windows.bat` o `openjarvis/Instalar-OpenJarvis-Mac.command`.
+Después, cada vez que abra Jarvis se le pasan solas las skills, la personalidad, la voz (Kokoro `em_alex`; `bm_george` para inglés británico) y Shopify como servidor MCP.
+
 ## Cómo abrirlo
 - **Windows:** doble clic en **`Jarvis-Windows.bat`**.
 - **Mac:** clic derecho en **`Jarvis-Mac.command`** → *Abrir* (solo la primera vez; luego doble clic).

@@ -7,3 +7,5 @@ proyectos/*
 !proyectos/.gitkeep
 *.mp4
 captura-*.png
+memoria/shopify.json
+memoria/skills/

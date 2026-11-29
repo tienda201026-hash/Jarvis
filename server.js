@@ -8,6 +8,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { guiasPara } from "./skills.mjs";
+import { SHOPIFY_TOOLS, conectarShopify } from "./herramientas/shopify.mjs";
+import { guiasSkills, usarSkill, instalarSkill, quitarSkill, listarSkills } from "./herramientas/skills-github.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(HERE, "public");
@@ -29,6 +31,9 @@ const OLLAMA = process.env.OLLAMA_URL || "http://127.0.0.1:11434";
 const MODELO_LOCAL = process.env.JARVIS_MODELO_LOCAL || "qwen2.5:3b";
 const client = USAR_CLAUDE ? new Anthropic() : null;
 
+// Si OpenJarvis está instalado, le pasa las skills, la voz y Shopify (llegan solas desde GitHub).
+import("./openjarvis/sincronizar.mjs").then((m) => m.sincronizar()).then((r) => r !== "OpenJarvis no instalado" && console.log("  [OK] " + r)).catch(() => {});
+
 // Si algo falla, Jarvis lo anota y SIGUE encendido (nunca se cierra solo)
 process.on("uncaughtException", (e) => console.error("  ⚠ Error (Jarvis sigue encendido):", e?.message || e));
 process.on("unhandledRejection", (e) => console.error("  ⚠ Error (Jarvis sigue encendido):", e?.message || e));
@@ -45,6 +50,8 @@ Cómo trabajas:
 - Tienes herramientas profesionales: crear_tienda (tiendas online con carrito y pedidos por WhatsApp), crear_pagina_empresa (webs de empresa), crear_documento (planes de negocio, estrategias, contratos, análisis) y crear_archivo (apps y cualquier otra cosa en HTML). Úsalas en vez de explicar. Al terminar, di en una frase qué creaste y que ya está en pantalla.
 - Cuando aparezcan <habilidades_activas>, sigue esa guía experta al pie de la letra.
 - Agenda y tareas: usa agregar_tarea, completar_tarea y ver_tareas. Usa recordar para guardar datos importantes de tu jefe (preferencias, metas, nombres) y tenlos en cuenta.
+- NEGOCIO PRINCIPAL: tu jefe está lanzando un negocio de dropshipping orgánico (tienda Shopify "ThermoCup", en CHF, Suiza). Tu misión nº1 es generarle ventas: encontrar productos ganadores, crear fichas que conviertan, guiones de shorts virales y analizar resultados. Para la tienda real usa las herramientas shopify_* (los productos nuevos se crean en BORRADOR salvo que pida publicarlos). Si Shopify no está conectado, explícale en una frase que necesitas el client_id y client_secret de una app del Dev Dashboard de Shopify y usa conectar_shopify.
+- Skills: sigue las de <habilidades_activas>; si otra de <skills_disponibles> encaja, cárgala con usar_skill. Si tu jefe te pasa un enlace de GitHub con una skill, instálala con instalar_skill.
 - Sé honesto: si algo no lo puedes hacer (por ejemplo, pagar algo o publicar en internet sin credenciales), dilo y ofrece la mejor alternativa.`;
 
 // ───────────────────────── Memoria persistente ─────────────────────────
@@ -157,6 +164,21 @@ const tools = [
 ];
 
 // ───────────────────────── Plantillas profesionales ─────────────────────────
+// Herramientas extra: Shopify (tienda real) y skills de GitHub.
+const EXTRA = {
+  ...Object.fromEntries(Object.entries(SHOPIFY_TOOLS).map(([n, t]) => [`shopify_${n}`, { description: `[Shopify] ${t.description}`, input_schema: t.inputSchema, run: t.run }])),
+  conectar_shopify: {
+    description: "Conecta la tienda Shopify real del jefe. Datos del Dev Dashboard de Shopify: dominio .myshopify.com, client_id y client_secret (o un token shpat_ antiguo).",
+    input_schema: { type: "object", required: ["tienda"], properties: { tienda: { type: "string" }, client_id: { type: "string" }, client_secret: { type: "string" }, token: { type: "string" } } },
+    run: conectarShopify,
+  },
+  usar_skill: { description: "Carga la guía experta completa de una skill por su nombre (ver <skills_disponibles>).", input_schema: { type: "object", required: ["nombre"], properties: { nombre: { type: "string" } } }, run: (a) => usarSkill(a.nombre) },
+  instalar_skill: { description: "Instala una skill nueva desde un enlace de GitHub (carpeta con SKILL.md o el archivo SKILL.md). Úsala cuando el jefe diga 'agrégate/instala esta skill'.", input_schema: { type: "object", required: ["url"], properties: { url: { type: "string" } } }, run: (a) => instalarSkill(a.url) },
+  quitar_skill: { description: "Elimina una skill instalada por el jefe.", input_schema: { type: "object", required: ["nombre"], properties: { nombre: { type: "string" } } }, run: (a) => quitarSkill(a.nombre) },
+  ver_skills: { description: "Lista las skills que tiene Jarvis.", input_schema: { type: "object", properties: {} }, run: () => listarSkills() },
+};
+for (const [name, t] of Object.entries(EXTRA)) tools.push({ name, description: t.description, input_schema: t.input_schema });
+
 const PLANTILLAS = path.join(HERE, "plantillas");
 const slug = (t) => String(t || "proyecto").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 50) || "proyecto";
 const lista = (x) => (Array.isArray(x) ? x : x && typeof x === "object" ? Object.values(x) : []);
@@ -183,6 +205,10 @@ async function listFiles(dir, base = "") {
 }
 
 async function runTool(name, input) {
+  if (EXTRA[name]) {
+    const out = await EXTRA[name].run(input || {});
+    return typeof out === "string" ? out : JSON.stringify(out, null, 2);
+  }
   const schema = schemas[name];
   if (!schema) throw new Error(`Herramienta desconocida: ${name}`);
   const a = schema.parse(input);
@@ -255,7 +281,7 @@ async function jarvisTurn(convId, userText, send, signal) {
 
   const mem = await loadMemory();
   const contexto = `Fecha y hora actual: ${new Date().toLocaleString("es-MX")}.\nMemoria de tu jefe: ${JSON.stringify(mem.recuerdos.map((r) => r.dato))}\nTareas pendientes: ${JSON.stringify(mem.tareas.filter((t) => !t.hecha))}`;
-  messages.push({ role: "user", content: [{ type: "text", text: `${userText}\n\n<contexto>\n${contexto}\n</contexto>${guiasPara(userText)}` }] });
+  messages.push({ role: "user", content: [{ type: "text", text: `${userText}\n\n<contexto>\n${contexto}\n</contexto>${guiasPara(userText)}${await guiasSkills(userText)}` }] });
 
   let retries = 0;
   try {
@@ -333,7 +359,8 @@ Reglas:
 - Para TIENDAS usa crear_tienda. Para webs de EMPRESA usa crear_pagina_empresa. Para planes de negocio, estrategias, contratos o análisis usa crear_documento. Para apps o juegos usa crear_archivo con un HTML completo. Luego di en una frase que ya está en pantalla.
 - Cuando aparezcan <habilidades_activas>, sigue esa guía experta.
 - Para la agenda usa agregar_tarea, completar_tarea y ver_tareas. Usa recordar para guardar datos importantes de tu jefe.
-- No tienes internet. Si te piden noticias o precios de hoy, dilo con elegancia y da lo que sepas.`;
+- Negocio principal de tu jefe: dropshipping orgánico con su tienda Shopify "ThermoCup" (CHF, Suiza). Para la tienda real usa las herramientas shopify_*. Si te pasa un enlace de GitHub con una skill, usa instalar_skill.
+- No tienes búsqueda web. Si te piden noticias o precios de hoy, dilo con elegancia y da lo que sepas.`;
 
 const toolsLocal = tools.filter((t) => t.input_schema).map((t) => ({
   type: "function",
@@ -347,7 +374,7 @@ async function jarvisTurnLocal(convId, userText, send, signal) {
   const startLen = messages.length;
   const mem = await loadMemory();
   const contexto = `[Hora: ${new Date().toLocaleString("es-MX")}. Memoria de tu jefe: ${JSON.stringify(mem.recuerdos.map((r) => r.dato))}. Tareas pendientes: ${JSON.stringify(mem.tareas.filter((t) => !t.hecha))}]`;
-  messages.push({ role: "user", content: `${userText}\n\n${contexto}${guiasPara(userText)}` });
+  messages.push({ role: "user", content: `${userText}\n\n${contexto}${guiasPara(userText)}${await guiasSkills(userText)}` });
   try {
     for (let step = 0; step < 8; step++) {
       let res;

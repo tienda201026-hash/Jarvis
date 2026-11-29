@@ -68,7 +68,7 @@ set "URL=http://localhost:3000"
 set "NAV="
 for %%P in ("%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe" "%ProgramFiles%\Microsoft\Edge\Application\msedge.exe" "%ProgramFiles%\Google\Chrome\Application\chrome.exe" "%LocalAppData%\Google\Chrome\Application\chrome.exe") do if not defined NAV if exist %%P set "NAV=%%~P"
 if defined NAV (
-  start "" /b cmd /c "timeout /t 2 >nul & start "" "!NAV!" --app=%URL%"
+  start "" /b cmd /c "timeout /t 2 >nul & start "" "!NAV!" --app=%URL% --autoplay-policy=no-user-gesture-required"
 ) else (
   start "" /b cmd /c "timeout /t 2 >nul & start "" %URL%"
 )

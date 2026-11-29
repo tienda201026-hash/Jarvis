@@ -22,5 +22,5 @@ if ! "$OLL" list | grep -qi "$MODELO"; then
   echo " Descargando el cerebro de Jarvis por primera vez (unos 2 GB)..."
   "$OLL" pull "$MODELO"
 fi
-( sleep 2; open -na "Google Chrome" --args --app=http://localhost:3000 2>/dev/null || open http://localhost:3000 ) &
+( sleep 2; open -na "Google Chrome" --args --app=http://localhost:3000 --autoplay-policy=no-user-gesture-required 2>/dev/null || open http://localhost:3000 ) &
 node server.js

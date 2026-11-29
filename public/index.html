@@ -120,7 +120,7 @@
 <aside class="panel" id="pProy"><h3>PROYECTOS <span id="nProy">0</span></h3><ul class="list" id="proyectos"></ul><h3 style="margin-top:16px">MEMORIA</h3><ul class="list" id="memoria"></ul></aside>
 
 <section id="console">
-  <div id="status">Toque el núcleo para conversar</div>
+  <div id="status">Escuchando… hable cuando quiera</div>
   <div id="log"></div>
   <form id="f">
     <button type="button" id="mic" title="Modo conversación (manos libres)">◉</button>
@@ -355,7 +355,7 @@ function say(s) {
   const clean = s.replace(/[#*_`>|]/g, "").replace(/https?:\S+/g, "el enlace").trim();
   if (!clean || !$("#voz").checked) return;
   const u = new SpeechSynthesisUtterance(clean);
-  if (voice) u.voice = voice; u.lang = voice?.lang || "es-MX"; u.rate = .96; u.pitch = 1.0;
+  if (voice) u.voice = voice; u.lang = voice?.lang || "es-MX"; u.rate = .97; u.pitch = .9;
   let lastWord = 0;
   // el volumen sigue las palabras que va diciendo: sube en cada palabra y baja en las pausas
   u.onstart = () => { setState("speaking"); sys("voz", "HABLA", 100); clearInterval(talkTimer); lastWord = performance.now();
@@ -507,6 +507,16 @@ async function refresh() {
 ["Sistema iniciado", "Núcleo cognitivo conectado", "Red de búsqueda lista", "Fábrica de proyectos lista", "Esperando órdenes"].forEach((m, i) => setTimeout(() => proto(m), 250 * i));
 refresh(); setState("idle");
 setTimeout(() => addMsg("jarvis", "Buenas, " + JEFE + ". Todos los sistemas en línea. ¿Qué conquistamos hoy?"), 900);
+
+// Manos libres desde el primer segundo: Jarvis escucha en cuanto se abre, sin pulsar nada.
+// (El navegador pide permiso de micrófono solo la primera vez; después lo recuerda.)
+function arrancarEscucha() { if (rec && !convMode) toggleConv(); }
+setTimeout(arrancarEscucha, 1200);
+// Si el navegador bloqueó el micrófono o la voz hasta la primera interacción, cualquier toque/tecla lo desbloquea.
+const desbloquear = (e) => { if (e.target !== cv) arrancarEscucha(); speechSynthesis.resume(); removeEventListener("pointerdown", desbloquear); removeEventListener("keydown", desbloquear); };
+addEventListener("pointerdown", desbloquear); addEventListener("keydown", desbloquear);
+// Si la pestaña vuelve a primer plano (ej. al abrirla con "Jarvis" desde el móvil), vuelve a escuchar.
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { if (!convMode) arrancarEscucha(); else startRec(); } });
 </script>
 </body>
 </html>
