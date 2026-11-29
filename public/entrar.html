@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#070103">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="/iconos/favicon-32.png">
+<link rel="apple-touch-icon" href="/iconos/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
+<title>J.A.R.V.I.S. — Acceso</title>
+<style>
+  :root { --r: #ff2d4a; --r2: #ff6b7d; --line: rgba(255, 45, 74, .4); --txt: #ffe3e7; --dim: #c08a93; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; background: radial-gradient(ellipse at 50% 30%, #2a0309 0%, #0d0104 45%, #040001 100%); color: var(--txt); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body::after { content: ""; position: fixed; inset: 0; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(255,45,74,.035) 0 1px, transparent 1px 3px); }
+  main { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: max(24px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom)); }
+  .card { width: min(380px, 100%); text-align: center; }
+  .orb { width: 112px; height: 112px; margin: 0 auto 26px; border-radius: 50%; background: url(/iconos/jarvis-192.png) center / cover; box-shadow: 0 0 70px rgba(255, 45, 74, .5); animation: late 3.2s ease-in-out infinite; }
+  @keyframes late { 50% { box-shadow: 0 0 110px rgba(255, 45, 74, .75); transform: scale(1.03); } }
+  @media (prefers-reduced-motion: reduce) { .orb { animation: none; } }
+  h1 { margin: 0; font: 600 14px ui-monospace, "JetBrains Mono", Consolas, monospace; letter-spacing: .45em; color: #fff; }
+  .sub { margin: 8px 0 28px; font: 11px ui-monospace, Consolas, monospace; letter-spacing: .3em; color: var(--r2); text-transform: uppercase; }
+  form { display: grid; gap: 12px; text-align: left; }
+  label { font: 600 10px ui-monospace, Consolas, monospace; letter-spacing: .25em; color: var(--dim); }
+  .campo { display: flex; border: 1px solid var(--line); background: rgba(20, 2, 6, .8); }
+  .campo:focus-within { border-color: var(--r); box-shadow: 0 0 0 3px rgba(255, 45, 74, .18); }
+  input[type=password], input[type=text] { flex: 1; min-width: 0; background: transparent; border: 0; color: #fff; padding: 15px 14px; font: 17px system-ui, sans-serif; outline: none; }
+  .ver { background: transparent; border: 0; border-left: 1px solid var(--line); color: var(--dim); padding: 0 14px; font: 600 10px ui-monospace, Consolas, monospace; letter-spacing: .15em; cursor: pointer; }
+  .entrar { margin-top: 6px; background: var(--r); color: #fff; border: 0; padding: 16px; font: 700 12px ui-monospace, Consolas, monospace; letter-spacing: .3em; cursor: pointer; transition: box-shadow .2s, opacity .2s; }
+  .entrar:hover { box-shadow: 0 0 24px rgba(255, 45, 74, .55); }
+  .entrar:disabled { opacity: .55; cursor: wait; }
+  .msg { min-height: 1.5em; margin: 4px 0 0; font-size: 14px; color: var(--r2); }
+  .aviso { border: 1px solid var(--line); background: rgba(40, 3, 10, .6); padding: 16px; font-size: 15px; color: var(--txt); text-align: left; }
+  .pie { margin-top: 28px; font-size: 12px; color: var(--dim); }
+  .oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+</style>
+</head>
+<body>
+<main>
+  <div class="card">
+    <div class="orb" aria-hidden="true"></div>
+    <h1>J.A.R.V.I.S.</h1>
+    <p class="sub">Acceso seguro</p>
+    <form id="f" autocomplete="on">
+      <input class="oculto" type="text" name="username" autocomplete="username" value="jarvis" tabindex="-1" aria-hidden="true">
+      <label for="clave">CONTRASEÑA</label>
+      <div class="campo">
+        <input id="clave" name="password" type="password" autocomplete="current-password" required autofocus enterkeyhint="go">
+        <button type="button" class="ver" id="ver" aria-label="Mostrar contraseña">VER</button>
+      </div>
+      <button class="entrar" id="btn">ENTRAR</button>
+      <p class="msg" id="msg" role="alert"></p>
+    </form>
+    <div class="aviso" id="sinClave" hidden>Jarvis todavía no tiene contraseña. Créela en el PC: abra Jarvis y toque <b>AJUSTES</b> → <b>Contraseña del móvil</b>.</div>
+    <p class="pie">Conexión cifrada (HTTPS). La sesión se recuerda 30 días en este dispositivo.</p>
+  </div>
+</main>
+<script>
+  const $ = (s) => document.querySelector(s);
+  const pedida = new URLSearchParams(location.search).get("volver") || "/";
+  const volver = /^\/(?![\/\\])/.test(pedida) ? pedida : "/";
+  fetch("/api/acceso/publico").then((r) => r.json()).then((j) => {
+    if (!j.tieneClave) { $("#f").hidden = true; $("#sinClave").hidden = false; }
+  }).catch(() => {});
+  $("#ver").onclick = () => { const c = $("#clave"); const ver = c.type === "password"; c.type = ver ? "text" : "password"; $("#ver").textContent = ver ? "OCULTAR" : "VER"; c.focus(); };
+  $("#f").onsubmit = async (e) => {
+    e.preventDefault();
+    $("#btn").disabled = true; $("#msg").textContent = "";
+    try {
+      const r = await fetch("/api/entrar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ clave: $("#clave").value }) });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok) { location.replace(volver); return; }
+      $("#msg").textContent = j.error || "No se pudo entrar.";
+      $("#clave").select();
+    } catch { $("#msg").textContent = "Sin conexión con Jarvis. ¿Está encendido el PC?"; }
+    $("#btn").disabled = false;
+  };
+</script>
+</body>
+</html>

@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#070103">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="/iconos/favicon-32.png">
+<title>J.A.R.V.I.S. — Ajustes y conexiones</title>
+<style>
+  :root { --r: #ff2d4a; --r2: #ff6b7d; --rd: #8a0f1f; --line: rgba(255, 45, 74, .35); --txt: #ffe3e7; --dim: #c08a93; --ok: #7dffb0; --warn: #ffc46b; --mono: ui-monospace, "JetBrains Mono", Consolas, monospace; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #070103; color: var(--txt); font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { background: radial-gradient(ellipse at 50% -10%, #2a0309 0%, #0d0104 40%, #070103 75%) fixed; min-height: 100vh; }
+  .wrap { max-width: 860px; margin: 0 auto; padding: max(18px, env(safe-area-inset-top)) 18px max(40px, env(safe-area-inset-bottom)); }
+  header { display: flex; align-items: center; gap: 12px; margin: 6px 0 22px; }
+  header h1 { margin: 0; font: 600 12px var(--mono); letter-spacing: .38em; color: #fff; }
+  header span { font: 11px var(--mono); letter-spacing: .2em; color: var(--r2); }
+  header a { margin-left: auto; color: var(--r2); font: 600 11px var(--mono); letter-spacing: .15em; text-decoration: none; border: 1px solid var(--line); padding: 8px 12px; }
+  section { border: 1px solid var(--line); background: rgba(30, 2, 8, .62); padding: 18px; margin-bottom: 16px; position: relative; }
+  section::before { content: ""; position: absolute; top: -1px; left: -1px; width: 12px; height: 12px; border: solid var(--r); border-width: 2px 0 0 2px; }
+  h2 { margin: 0 0 4px; font: 600 11px var(--mono); letter-spacing: .3em; color: var(--r); text-transform: uppercase; }
+  .lead { margin: 0 0 14px; color: var(--dim); font-size: 14px; }
+  .fila { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .estado { display: inline-flex; align-items: center; gap: 8px; font: 600 11px var(--mono); letter-spacing: .12em; text-transform: uppercase; }
+  .estado::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--dim); }
+  .estado.ok { color: var(--ok); } .estado.ok::before { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+  .estado.warn { color: var(--warn); } .estado.warn::before { background: var(--warn); }
+  .estado.mal { color: var(--r2); } .estado.mal::before { background: var(--r); box-shadow: 0 0 8px var(--r); }
+  label { display: block; font: 600 10px var(--mono); letter-spacing: .2em; color: var(--dim); margin: 12px 0 6px; text-transform: uppercase; }
+  input { width: 100%; background: rgba(10, 1, 3, .85); border: 1px solid var(--line); color: #fff; padding: 12px; font: 16px system-ui, sans-serif; outline: none; }
+  input:focus { border-color: var(--r); box-shadow: 0 0 0 3px rgba(255, 45, 74, .18); }
+  button, .btn { background: transparent; border: 1px solid var(--line); color: var(--r2); font: 600 11px var(--mono); letter-spacing: .16em; padding: 11px 14px; cursor: pointer; text-decoration: none; display: inline-block; text-transform: uppercase; }
+  button:hover, .btn:hover { border-color: var(--r); color: #fff; }
+  button.prim { background: var(--r); border-color: var(--r); color: #fff; }
+  button.prim:hover { box-shadow: 0 0 20px rgba(255, 45, 74, .5); }
+  button:disabled { opacity: .5; cursor: wait; }
+  .msg { min-height: 1.4em; margin: 10px 0 0; font-size: 14px; }
+  .msg.ok { color: var(--ok); } .msg.mal { color: var(--r2); }
+  .enlace { display: grid; grid-template-columns: 1fr auto; gap: 18px; align-items: start; }
+  .url { font: 15px var(--mono); color: #fff; word-break: break-all; background: rgba(10, 1, 3, .85); border: 1px dashed var(--line); padding: 12px; margin: 10px 0; user-select: all; }
+  .qr { width: 170px; background: #fff; padding: 8px; }
+  .qr svg { display: block; width: 100%; height: auto; }
+  .qr small { display: block; text-align: center; color: #333; font: 10px var(--mono); margin-top: 4px; }
+  .nota { border-left: 2px solid var(--warn); padding: 8px 12px; margin: 12px 0; color: var(--txt); background: rgba(255, 196, 107, .06); font-size: 14px; }
+  details { border-top: 1px dashed var(--line); margin-top: 16px; padding-top: 12px; }
+  summary { cursor: pointer; font: 600 11px var(--mono); letter-spacing: .16em; color: var(--r2); text-transform: uppercase; list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "▸ "; } details[open] summary::before { content: "▾ "; }
+  ol { margin: 10px 0 0; padding-left: 22px; } ol li { margin: 6px 0; }
+  code { font: 13px var(--mono); background: rgba(255, 45, 74, .12); padding: 1px 6px; color: #fff; word-break: break-all; }
+  b { color: #fff; }
+  .tabs { display: flex; gap: 6px; margin: 4px 0 6px; }
+  .tabs button.on { background: var(--r); border-color: var(--r); color: #fff; }
+  .muted { color: var(--dim); font-size: 13px; }
+  [hidden] { display: none !important; }
+  @media (max-width: 620px) { .enlace { grid-template-columns: 1fr; } .qr { width: 190px; margin: 0 auto; } header h1 { letter-spacing: .25em; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>AJUSTES</h1><span>· CONEXIONES</span>
+    <a href="/" id="volver" hidden>← JARVIS</a>
+  </header>
+
+  <!-- ═══════════ MÓVIL ═══════════ -->
+  <section id="movil">
+    <h2>Jarvis en el móvil</h2>
+    <p class="lead">Su PC no tiene micrófono: hable con Jarvis desde el teléfono, por un enlace cifrado (HTTPS) protegido con contraseña.</p>
+
+    <div id="sinClave" hidden>
+      <span class="estado warn">Paso 1 · cree su contraseña</span>
+      <form id="fCrear">
+        <input type="text" name="username" autocomplete="username" value="jarvis" hidden>
+        <label for="c1">Contraseña nueva (mín. 8 caracteres; mejor 3–4 palabras)</label>
+        <input id="c1" type="password" autocomplete="new-password" required minlength="8">
+        <label for="c2">Repítala</label>
+        <input id="c2" type="password" autocomplete="new-password" required minlength="8">
+        <p class="muted">Guárdela bien: la pedirá el móvil la primera vez (y luego cada 30 días sin uso).</p>
+        <button class="prim">CREAR Y ACTIVAR EL MÓVIL</button>
+        <p class="msg" id="mCrear"></p>
+      </form>
+    </div>
+
+    <div id="conClave" hidden>
+      <div class="fila"><span class="estado ok">Contraseña activa</span><span class="estado" id="tEstado">—</span></div>
+      <div class="enlace">
+        <div>
+          <div class="url" id="url">Preparando el enlace…</div>
+          <div class="fila">
+            <button id="copiar">COPIAR ENLACE</button>
+            <a class="btn" id="abrir" target="_blank" rel="noopener">ABRIR</a>
+            <button id="reiniciar">RENOVAR ENLACE</button>
+          </div>
+          <p class="msg" id="mTunel"></p>
+          <div class="nota" id="notaTemporal" hidden>Este enlace es <b>temporal</b>: cambia cada vez que se abre Jarvis. Para que "Oye Siri, Jarvis" funcione siempre, active el <b>enlace fijo</b> (gratis) aquí abajo.</div>
+        </div>
+        <div class="qr" id="qrCaja" hidden><div id="qr"></div><small>Escanéelo con la cámara</small></div>
+      </div>
+
+      <details id="dNgrok">
+        <summary>Enlace fijo (ngrok, gratis) <span id="ngrokEstado" class="muted"></span></summary>
+        <ol>
+          <li>Cree una cuenta gratis en <a class="btn" href="https://dashboard.ngrok.com/signup" target="_blank" rel="noopener">ngrok.com</a> (vale "Continue with Google").</li>
+          <li>En el panel de ngrok, menú <b>Your Authtoken</b> → copie el token.</li>
+          <li>Péguelo aquí y pulse Guardar. En unos segundos verá su enlace fijo (algo como <code>https://xxxx.ngrok-free.app</code>).</li>
+        </ol>
+        <form id="fNgrok">
+          <label for="ngrok">Authtoken de ngrok</label>
+          <input id="ngrok" type="password" autocomplete="off" spellcheck="false" placeholder="2abc…">
+          <div class="fila" style="margin-top:10px"><button class="prim">GUARDAR</button><button type="button" id="quitarNgrok" hidden>QUITAR</button></div>
+          <p class="muted">La primera vez que lo abra en el móvil (y luego una vez por semana) ngrok enseña un aviso: toque <b>Visit Site</b>.</p>
+          <p class="msg" id="mNgrok"></p>
+        </form>
+      </details>
+
+      <details>
+        <summary>Contraseña y sesiones</summary>
+        <form id="fCambiar">
+          <input type="text" name="username" autocomplete="username" value="jarvis" hidden>
+          <div id="actualCaja" hidden><label for="a0">Contraseña actual</label><input id="a0" type="password" autocomplete="current-password"></div>
+          <label for="a1">Contraseña nueva</label><input id="a1" type="password" autocomplete="new-password" minlength="8">
+          <label for="a2">Repítala</label><input id="a2" type="password" autocomplete="new-password" minlength="8">
+          <p class="muted">Al cambiarla se cierran las sesiones de los demás dispositivos.</p>
+          <button class="prim">CAMBIAR CONTRASEÑA</button>
+          <p class="msg" id="mCambiar"></p>
+        </form>
+        <p><span id="nSesiones">0</span> dispositivo(s) con sesión abierta.</p>
+        <div class="fila"><button id="cerrarTodas">CERRAR SESIÓN EN LOS DEMÁS</button><button id="salir" hidden>SALIR EN ESTE MÓVIL</button></div>
+        <p class="msg" id="mSesiones"></p>
+      </details>
+    </div>
+  </section>
+
+  <!-- ═══════════ ATAJOS DE VOZ ═══════════ -->
+  <section id="atajos" hidden>
+    <h2>"Oye Siri, Jarvis" · "Hey Google, abre Jarvis"</h2>
+    <p class="lead">Abra Jarvis con la voz sin tocar el teléfono. Hágalo una sola vez.</p>
+    <div class="tabs"><button id="tIos" class="on">IPHONE</button><button id="tAnd">ANDROID</button></div>
+    <ol id="pIos">
+      <li>Toque <b>Copiar enlace</b> (arriba) en el iPhone, o escanee el código y copie la dirección.</li>
+      <li>Abra la app <b>Atajos</b> → toque <b>+</b> → <b>Añadir acción</b> → busque <b>Abrir URL</b>.</li>
+      <li>En la acción pegue: <code class="u">—</code></li>
+      <li>Toque el nombre del atajo arriba → <b>Renombrar</b> → escriba <b>Jarvis</b> → OK.</li>
+      <li>Diga <b>"Oye Siri, Jarvis"</b>. Se abre Safari, entra con su contraseña (solo la primera vez) y toca el núcleo para hablar.</li>
+      <li>Para que no pregunte por el micrófono cada vez: <b>Ajustes → Apps → Safari → Micrófono → Permitir</b>.</li>
+    </ol>
+    <ol id="pAnd" hidden>
+      <li>Abra el enlace en <b>Chrome</b> (<code class="u">—</code>) y entre con su contraseña.</li>
+      <li>Menú <b>⋮</b> → <b>Instalar aplicación</b> (o "Añadir a pantalla de inicio") → Instalar. Aparece el icono <b>Jarvis</b>.</li>
+      <li>Diga <b>"Hey Google, abre Jarvis"</b>.</li>
+      <li>Opcional, para decir solo <b>"Hey Google, Jarvis"</b>: app <b>Google Home</b> → Rutinas → <b>+</b> → Iniciador "Cuando diga…" → escriba <b>Jarvis</b> → Acción "Añadir la tuya" → escriba <b>abre Jarvis</b> → Guardar.</li>
+      <li>La primera vez Chrome pide el micrófono: <b>Permitir</b>.</li>
+    </ol>
+    <p class="nota" id="notaAtajo" hidden>Con el enlace temporal tendrá que actualizar el atajo cada vez que se reinicie Jarvis. Active el enlace fijo de ngrok y configúrelo una sola vez.</p>
+  </section>
+
+  <div id="extra"></div>
+</div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const enMarco = window.top !== window.self;
+if (!enMarco) $("#volver").hidden = false;
+let ultimo = null, temporizador = null;
+
+async function api(ruta, datos) {
+  const r = await fetch(ruta, datos === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(datos) });
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401 && j.entrar) { location.href = "/entrar?volver=/ajustes"; throw new Error("Sesión caducada"); }
+  if (!r.ok) throw new Error(j.error || "Error " + r.status);
+  return j;
+}
+function mensaje(id, texto, ok) { const m = $(id); m.textContent = texto; m.className = "msg " + (ok ? "ok" : "mal"); }
+async function enviar(boton, fn) { boton.disabled = true; try { await fn(); } finally { boton.disabled = false; } }
+
+const ESTADOS = { activo: ["Enlace activo", "ok"], preparando: ["Preparando…", "warn"], conectando: ["Conectando…", "warn"], error: ["Con problemas", "mal"], apagado: ["Apagado", "mal"], desactivado: ["Desactivado en .env", "mal"] };
+
+function pintar(s) {
+  ultimo = s;
+  $("#sinClave").hidden = s.tieneClave;
+  $("#conClave").hidden = !s.tieneClave;
+  $("#atajos").hidden = !s.tieneClave;
+  if (!s.tieneClave && !s.local) $("#sinClave").innerHTML = '<span class="estado mal">La contraseña se crea en el PC</span>';
+  const t = s.tunel || {};
+  const [txt, cls] = ESTADOS[t.estado] || [t.estado || "—", ""];
+  const e = $("#tEstado"); e.textContent = (t.proveedor === "ngrok" ? "Fijo · " : t.proveedor ? "Temporal · " : "") + txt + (t.descarga ? ` (descargando ${t.descarga}%)` : ""); e.className = "estado " + cls;
+  $("#url").textContent = t.url || (t.estado === "desactivado" ? "El enlace del móvil está apagado (JARVIS_TUNEL=no en el archivo .env)." : t.estado === "error" ? "Sin enlace por ahora" : "Preparando el enlace… (la primera vez descarga el túnel, ~1 min)");
+  $("#abrir").hidden = !t.url; if (t.url) $("#abrir").href = t.url;
+  $("#copiar").disabled = !t.url;
+  $("#qrCaja").hidden = !t.qr; if (t.qr) $("#qr").innerHTML = t.qr;
+  if (t.error) mensaje("#mTunel", t.error, false); else $("#mTunel").textContent = "";
+  const temporal = t.proveedor !== "ngrok";
+  $("#notaTemporal").hidden = !temporal || !t.url;
+  $("#notaAtajo").hidden = !temporal;
+  document.querySelectorAll("code.u").forEach((c) => (c.textContent = t.url || "(su enlace)"));
+  const ng = s.claves?.NGROK_AUTHTOKEN || {};
+  $("#ngrokEstado").textContent = ng.configurada ? `— configurado (${ng.final})` : "— recomendado para los atajos de voz";
+  $("#quitarNgrok").hidden = !ng.configurada;
+  if (ng.configurada && !temporal) $("#dNgrok").open = false;
+  $("#actualCaja").hidden = s.local;
+  $("#salir").hidden = s.local;
+  $("#nSesiones").textContent = s.sesiones ?? 0;
+  if (window.pintarExtra) window.pintarExtra(s);
+}
+
+async function refrescar() {
+  clearTimeout(temporizador);
+  try { pintar(await api("/api/ajustes")); } catch (e) { mensaje("#mTunel", e.message, false); }
+  const rapido = ultimo && ultimo.tieneClave && ultimo.tunel && ultimo.tunel.estado !== "activo";
+  temporizador = setTimeout(refrescar, rapido ? 2500 : 15000);
+}
+
+$("#fCrear").onsubmit = (ev) => { ev.preventDefault(); enviar(ev.submitter || $("#fCrear button"), async () => {
+  if ($("#c1").value !== $("#c2").value) return mensaje("#mCrear", "Las dos contraseñas no coinciden.", false);
+  try { await api("/api/acceso/clave", { nueva: $("#c1").value }); mensaje("#mCrear", "Contraseña creada. Encendiendo el enlace del móvil…", true); setTimeout(refrescar, 600); }
+  catch (e) { mensaje("#mCrear", e.message, false); }
+}); };
+$("#fCambiar").onsubmit = (ev) => { ev.preventDefault(); enviar(ev.submitter || $("#fCambiar button"), async () => {
+  if ($("#a1").value !== $("#a2").value) return mensaje("#mCambiar", "Las dos contraseñas no coinciden.", false);
+  try { await api("/api/acceso/clave", { nueva: $("#a1").value, actual: $("#a0").value }); mensaje("#mCambiar", "Contraseña cambiada.", true); $("#fCambiar").reset(); refrescar(); }
+  catch (e) { mensaje("#mCambiar", e.message, false); }
+}); };
+$("#copiar").onclick = async () => {
+  try { await navigator.clipboard.writeText(ultimo.tunel.url); mensaje("#mTunel", "Enlace copiado.", true); }
+  catch { mensaje("#mTunel", "No pude copiarlo: selecciónelo y cópielo a mano.", false); }
+};
+$("#reiniciar").onclick = () => enviar($("#reiniciar"), async () => { try { await api("/api/tunel/reiniciar", {}); mensaje("#mTunel", "Renovando el enlace…", true); setTimeout(refrescar, 1500); } catch (e) { mensaje("#mTunel", e.message, false); } });
+$("#fNgrok").onsubmit = (ev) => { ev.preventDefault(); enviar(ev.submitter || $("#fNgrok button"), async () => {
+  const v = $("#ngrok").value.trim();
+  if (v.length < 20) return mensaje("#mNgrok", "Ese token parece incompleto: cópielo entero del panel de ngrok.", false);
+  try { await api("/api/claves", { nombre: "NGROK_AUTHTOKEN", valor: v }); $("#ngrok").value = ""; mensaje("#mNgrok", "Guardado. Abriendo el enlace fijo…", true); setTimeout(refrescar, 1500); }
+  catch (e) { mensaje("#mNgrok", e.message, false); }
+}); };
+$("#quitarNgrok").onclick = () => enviar($("#quitarNgrok"), async () => { try { await api("/api/claves", { nombre: "NGROK_AUTHTOKEN", valor: "" }); mensaje("#mNgrok", "Quitado: vuelve el enlace temporal.", true); setTimeout(refrescar, 1500); } catch (e) { mensaje("#mNgrok", e.message, false); } });
+$("#cerrarTodas").onclick = () => enviar($("#cerrarTodas"), async () => { try { await api("/api/acceso/cerrar-todas", {}); mensaje("#mSesiones", "Hecho: los demás dispositivos tendrán que volver a entrar.", true); refrescar(); } catch (e) { mensaje("#mSesiones", e.message, false); } });
+$("#salir").onclick = () => enviar($("#salir"), async () => { await api("/api/salir", {}).catch(() => {}); location.href = "/entrar"; });
+$("#tIos").onclick = () => { $("#pIos").hidden = false; $("#pAnd").hidden = true; $("#tIos").classList.add("on"); $("#tAnd").classList.remove("on"); };
+$("#tAnd").onclick = () => { $("#pIos").hidden = true; $("#pAnd").hidden = false; $("#tAnd").classList.add("on"); $("#tIos").classList.remove("on"); };
+if (/Android/i.test(navigator.userAgent)) $("#tAnd").click();
+refrescar();
+</script>
+</body>
+</html>

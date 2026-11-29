@@ -2,14 +2,18 @@
 // Corre con:  ANTHROPIC_API_KEY=sk-ant-...  npm start   → abre http://localhost:3000
 import Anthropic from "@anthropic-ai/sdk";
 import http from "node:http";
-import os from "node:os";
 import fs from "node:fs/promises";
+import { createReadStream } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
+import { renderSVG } from "uqr";
 import { guiasPara } from "./skills.mjs";
 import { SHOPIFY_TOOLS, conectarShopify } from "./herramientas/shopify.mjs";
 import { guiasSkills, usarSkill, instalarSkill, quitarSkill, listarSkills } from "./herramientas/skills-github.mjs";
+import * as acceso from "./herramientas/acceso.mjs";
+import { iniciarTunel, detenerTunel, reiniciarTunel, estadoTunel, alCambiarTunel } from "./herramientas/tunel.mjs";
+import { estadoClaves, guardarClave } from "./herramientas/config.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(HERE, "public");
@@ -52,6 +56,7 @@ Cómo trabajas:
 - Agenda y tareas: usa agregar_tarea, completar_tarea y ver_tareas. Usa recordar para guardar datos importantes de tu jefe (preferencias, metas, nombres) y tenlos en cuenta.
 - NEGOCIO PRINCIPAL: tu jefe está lanzando un negocio de dropshipping orgánico (tienda Shopify "ThermoCup", en CHF, Suiza). Tu misión nº1 es generarle ventas: encontrar productos ganadores, crear fichas que conviertan, guiones de shorts virales y analizar resultados. Para la tienda real usa las herramientas shopify_* (los productos nuevos se crean en BORRADOR salvo que pida publicarlos). Si Shopify no está conectado, explícale en una frase que necesitas el client_id y client_secret de una app del Dev Dashboard de Shopify y usa conectar_shopify.
 - Skills: sigue las de <habilidades_activas>; si otra de <skills_disponibles> encaja, cárgala con usar_skill. Si tu jefe te pasa un enlace de GitHub con una skill, instálala con instalar_skill.
+- Móvil: tu jefe puede hablarte desde su teléfono por un enlace HTTPS con contraseña. Si pregunta por el enlace o cómo usarte en el móvil, usa ver_enlace_movil; los atajos "Oye Siri, Jarvis" y "Hey Google, abre Jarvis" se explican en AJUSTES.
 - Sé honesto: si algo no lo puedes hacer (por ejemplo, pagar algo o publicar en internet sin credenciales), dilo y ofrece la mejor alternativa.`;
 
 // ───────────────────────── Memoria persistente ─────────────────────────
@@ -68,7 +73,7 @@ async function saveMemory(m) {
 function safeProjectPath(p) {
   const target = path.resolve(PROJECTS, p);
   const rel = path.relative(PROJECTS, target);
-  if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) throw new Error("Ruta fuera de la carpeta de proyectos");
+  if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) throw Object.assign(new Error("Ruta fuera de la carpeta de proyectos"), { codigo: 403 });
   return target;
 }
 
@@ -176,6 +181,16 @@ const EXTRA = {
   instalar_skill: { description: "Instala una skill nueva desde un enlace de GitHub (carpeta con SKILL.md o el archivo SKILL.md). Úsala cuando el jefe diga 'agrégate/instala esta skill'.", input_schema: { type: "object", required: ["url"], properties: { url: { type: "string" } } }, run: (a) => instalarSkill(a.url) },
   quitar_skill: { description: "Elimina una skill instalada por el jefe.", input_schema: { type: "object", required: ["nombre"], properties: { nombre: { type: "string" } } }, run: (a) => quitarSkill(a.nombre) },
   ver_skills: { description: "Lista las skills que tiene Jarvis.", input_schema: { type: "object", properties: {} }, run: () => listarSkills() },
+  ver_enlace_movil: {
+    description: "Dice el enlace HTTPS para usar Jarvis desde el móvil y si está activo.",
+    input_schema: { type: "object", properties: {} },
+    run: async () => {
+      const t = estadoTunel();
+      if (!(await acceso.tieneClave())) return "El acceso móvil está apagado: falta crear la contraseña en AJUSTES (en el PC).";
+      if (!t.url) return `El enlace del móvil aún no está listo (estado: ${t.estado}${t.error ? ", " + t.error : ""}).`;
+      return `Enlace del móvil: ${t.url} (${t.proveedor === "ngrok" ? "fijo" : "temporal, cambia al reiniciar Jarvis; para uno fijo, AJUSTES → ngrok"}). Se entra con la contraseña. Atajos de voz en AJUSTES.`;
+    },
+  },
 };
 for (const [name, t] of Object.entries(EXTRA)) tools.push({ name, description: t.description, input_schema: t.input_schema });
 
@@ -360,6 +375,7 @@ Reglas:
 - Cuando aparezcan <habilidades_activas>, sigue esa guía experta.
 - Para la agenda usa agregar_tarea, completar_tarea y ver_tareas. Usa recordar para guardar datos importantes de tu jefe.
 - Negocio principal de tu jefe: dropshipping orgánico con su tienda Shopify "ThermoCup" (CHF, Suiza). Para la tienda real usa las herramientas shopify_*. Si te pasa un enlace de GitHub con una skill, usa instalar_skill.
+- Si te preguntan por el enlace del móvil, usa ver_enlace_movil.
 - No tienes búsqueda web. Si te piden noticias o precios de hoy, dilo con elegancia y da lo que sepas.`;
 
 const toolsLocal = tools.filter((t) => t.input_schema).map((t) => ({
@@ -429,60 +445,220 @@ async function jarvisTurnLocal(convId, userText, send, signal) {
 }
 
 // ───────────────────────── Servidor HTTP ─────────────────────────
-const MIME = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".json": "application/json", ".md": "text/plain; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml" };
+const MIME = {
+  ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8", ".webmanifest": "application/manifest+json", ".md": "text/plain; charset=utf-8", ".txt": "text/plain; charset=utf-8",
+  ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif", ".svg": "image/svg+xml", ".ico": "image/x-icon",
+  ".mp4": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime", ".mp3": "audio/mpeg", ".wav": "audio/wav", ".m4a": "audio/mp4", ".pdf": "application/pdf",
+};
+// Lo único que se ve sin contraseña desde fuera: la pantalla de acceso y lo necesario para instalar la app.
+const PUBLICO = new Set(["/entrar", "/manifest.webmanifest", "/sw.js", "/offline.html"]);
+// Las páginas que crea Jarvis se abren aisladas: no pueden leer la sesión ni dar órdenes a Jarvis.
+const AISLADO = "sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads";
 
-async function serveFile(res, file) {
-  try {
-    const data = await fs.readFile(file);
-    res.writeHead(200, { "Content-Type": MIME[path.extname(file)] || "application/octet-stream" });
-    res.end(data);
-  } catch { res.writeHead(404); res.end("No encontrado"); }
+function cabecerasSeguras(res) {
+  res.setHeader("X-Jarvis", "1");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Referrer-Policy", "no-referrer");
+  res.setHeader("X-Frame-Options", "SAMEORIGIN");
+  res.setHeader("Permissions-Policy", "microphone=(self), camera=(), geolocation=(), payment=()");
 }
 
-async function readBody(req) {
-  let b = ""; for await (const c of req) b += c; return JSON.parse(b || "{}");
+function json(res, codigo, datos) {
+  res.writeHead(codigo, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+  res.end(JSON.stringify(datos));
 }
 
-http.createServer(async (req, res) => {
-  const url = new URL(req.url, `http://${req.headers.host}`);
+// Sirve archivos con soporte de "rangos" (imprescindible para que los vídeos se reproduzcan en el iPhone).
+async function serveFile(req, res, file, extra = {}) {
+  let st;
+  try { st = await fs.stat(file); if (!st.isFile()) throw new Error("no es archivo"); }
+  catch { res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" }); return res.end("No encontrado"); }
+  // "private": ni Cloudflare ni nadie en medio guarda copias de lo que es suyo.
+  const cab = { "Content-Type": MIME[path.extname(file).toLowerCase()] || "application/octet-stream", "Accept-Ranges": "bytes", "Cache-Control": "private, no-cache", ...extra };
+  const r = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || ""));
+  let ini = 0, fin = st.size - 1, codigo = 200;
+  if (r && (r[1] || r[2]) && st.size) {
+    if (r[1]) { ini = Number(r[1]); if (r[2]) fin = Math.min(Number(r[2]), st.size - 1); }
+    else ini = Math.max(0, st.size - Number(r[2]));
+    if (ini > fin) { res.writeHead(416, { "Content-Range": `bytes */${st.size}` }); return res.end(); }
+    codigo = 206;
+    cab["Content-Range"] = `bytes ${ini}-${fin}/${st.size}`;
+  }
+  res.writeHead(codigo, { ...cab, "Content-Length": st.size ? fin - ini + 1 : 0 });
+  if (req.method === "HEAD" || !st.size) return res.end();
+  createReadStream(file, { start: ini, end: fin }).on("error", () => res.destroy()).pipe(res);
+}
+
+async function readBody(req, max = 1_000_000) {
+  let b = "";
+  for await (const c of req) {
+    b += c;
+    if (b.length > max) throw Object.assign(new Error("Mensaje demasiado grande."), { codigo: 413 });
+  }
+  try { return JSON.parse(b || "{}"); } catch { throw Object.assign(new Error("Datos no válidos."), { codigo: 400 }); }
+}
+
+async function entrar(req, res) {
+  const ip = acceso.ipCliente(req);
+  const espera = acceso.esperaParaIntentar(ip);
+  if (espera) return json(res, 429, { error: `Demasiados intentos fallidos. Espere ${espera} min.` });
+  if (!(await acceso.tieneClave())) return json(res, 409, { error: "Jarvis aún no tiene contraseña: créela en el PC (AJUSTES)." });
+  const { clave } = await readBody(req, 10_000);
+  if (!(await acceso.comprobarClave(String(clave || "")))) {
+    acceso.anotarFallo(ip);
+    console.log(`  ⚠ Contraseña incorrecta desde ${ip}`);
+    await new Promise((r) => setTimeout(r, 800));
+    return json(res, 401, { error: "Contraseña incorrecta." });
+  }
+  acceso.anotarExito(ip);
+  res.setHeader("Set-Cookie", acceso.cookieSesion(await acceso.crearSesion(req), req));
+  console.log(`  📱 Sesión abierta desde ${ip}`);
+  return json(res, 200, { ok: true });
+}
+
+async function estadoAjustes(req) {
+  const t = estadoTunel();
+  return {
+    local: acceso.esLocal(req),
+    tieneClave: await acceso.tieneClave(),
+    sesiones: await acceso.numeroSesiones(),
+    tunel: { ...t, qr: t.url ? renderSVG(t.url, { ecc: "M", border: 2, blackColor: "#070103", whiteColor: "#ffffff" }) : null },
+    claves: estadoClaves(),
+  };
+}
+
+async function manejar(req, res) {
+  cabecerasSeguras(res);
+  let url;
+  try { url = new URL(req.url, "http://jarvis"); } catch { res.writeHead(400); return res.end(); }
+  const ruta = url.pathname;
   try {
-    if (req.method === "POST" && url.pathname === "/api/chat") {
+    // 1) Público: pantalla de acceso e instalación de la app
+    if (ruta === "/api/acceso/publico") return json(res, 200, { tieneClave: await acceso.tieneClave() });
+    if (ruta === "/api/entrar" && req.method === "POST") {
+      if (!acceso.mismoOrigen(req)) return json(res, 403, { error: "Origen no permitido." });
+      return await entrar(req, res);
+    }
+    if (PUBLICO.has(ruta) || ruta.startsWith("/iconos/")) {
+      const f = path.resolve(PUBLIC, ruta === "/entrar" ? "entrar.html" : "." + decodeURIComponent(ruta));
+      if (!f.startsWith(PUBLIC + path.sep)) { res.writeHead(403); return res.end(); }
+      return serveFile(req, res, f, { "Cache-Control": ruta.startsWith("/iconos/") ? "public, max-age=86400" : "no-cache" });
+    }
+
+    // 2) Todo lo demás: en el propio PC entra directo; desde el móvil necesita sesión
+    const local = acceso.esLocal(req);
+    if (!local && !(await acceso.sesionValida(req))) {
+      if (ruta.startsWith("/api/") || req.method !== "GET") return json(res, 401, { error: "Necesita entrar con su contraseña.", entrar: "/entrar" });
+      res.writeHead(302, { Location: "/entrar?volver=" + encodeURIComponent(ruta + url.search), "Cache-Control": "no-store" });
+      return res.end();
+    }
+    // 3) Ninguna web ajena puede dar órdenes a Jarvis (aunque esté abierta en el mismo navegador)
+    if (req.method !== "GET" && req.method !== "HEAD" && !acceso.mismoOrigen(req)) return json(res, 403, { error: "Origen no permitido." });
+
+    if (req.method === "POST" && ruta === "/api/chat") {
       const { mensaje, conversacion = "principal" } = await readBody(req);
-      res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive" });
+      // Texto en vivo (no "text/event-stream": los túneles rápidos de Cloudflare lo retienen hasta el final).
+      res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no", Connection: "keep-alive" });
       res.flushHeaders();
       const ac = new AbortController();
       res.on("close", () => { if (!res.writableEnded) ac.abort(); }); // tu jefe interrumpió
       const send = (type, data) => { if (!ac.signal.aborted) res.write(`data: ${JSON.stringify({ type, data })}\n\n`); };
+      const latido = setInterval(() => { if (!ac.signal.aborted) res.write(": latido\n\n"); }, 15000); // mantiene viva la conexión del móvil
       const prev = locks.get(conversacion) || Promise.resolve();
       let release; const mine = new Promise((r) => (release = r));
       locks.set(conversacion, prev.then(() => mine));
       await prev; // espera a que el turno interrumpido termine de limpiarse
       try { await (USAR_CLAUDE ? jarvisTurn : jarvisTurnLocal)(conversacion, String(mensaje || ""), send, ac.signal); }
       catch (e) {
-        if (e instanceof Anthropic.AuthenticationError) { console.error("  ⚠ Clave de Anthropic inválida."); send("error", "Su clave de Anthropic no es válida, Señor. Borre el archivo .env de la carpeta de Jarvis y ábralo de nuevo para ingresarla."); }
+        if (e instanceof Anthropic.AuthenticationError) { console.error("  ⚠ Clave de Anthropic inválida."); send("error", "Su clave de Anthropic no es válida. Borre el archivo .env de la carpeta de Jarvis y ábralo de nuevo para ingresarla."); }
         else { console.error(e); send("error", e.message); }
       }
-      finally { release(); }
+      finally { release(); clearInterval(latido); }
       send("done", ""); return res.end();
     }
-    if (url.pathname === "/api/estado") {
+    if (ruta === "/api/estado") {
       const mem = await loadMemory();
-      res.writeHead(200, { "Content-Type": "application/json" });
-      return res.end(JSON.stringify({ ...mem, nombre: NOMBRE, proyectos: await listFiles(PROJECTS) }));
+      const t = estadoTunel();
+      return json(res, 200, { ...mem, nombre: NOMBRE, proyectos: await listFiles(PROJECTS), movil: { url: t.url, estado: t.estado, tieneClave: await acceso.tieneClave() } });
     }
-    if (req.method === "POST" && url.pathname === "/api/reiniciar") {
+    if (req.method === "POST" && ruta === "/api/reiniciar") {
       const c = (await readBody(req)).conversacion || "principal";
       conversations.delete(c); conversacionesLocal.delete(c);
-      res.writeHead(200); return res.end("ok");
+      return json(res, 200, { ok: true });
     }
-    if (url.pathname.startsWith("/proyectos/")) {
-      return serveFile(res, safeProjectPath(decodeURIComponent(url.pathname.slice("/proyectos/".length))));
+
+    // ── Ajustes y conexiones ──
+    if (ruta === "/ajustes") return serveFile(req, res, path.join(PUBLIC, "ajustes.html"));
+    if (ruta === "/api/ajustes") return json(res, 200, await estadoAjustes(req));
+    if (req.method === "POST" && ruta === "/api/acceso/clave") {
+      const { nueva, actual } = await readBody(req, 10_000);
+      const ip = acceso.ipCliente(req);
+      const tenia = await acceso.tieneClave();
+      if (!tenia && !local) return json(res, 403, { error: "La primera contraseña se crea en el PC." });
+      if (tenia && !local) { // desde el móvil hay que saber la actual
+        const espera = acceso.esperaParaIntentar(ip);
+        if (espera) return json(res, 429, { error: `Demasiados intentos fallidos. Espere ${espera} min.` });
+        if (!(await acceso.comprobarClave(String(actual || "")))) { acceso.anotarFallo(ip); return json(res, 401, { error: "La contraseña actual no es correcta." }); }
+      }
+      const problema = acceso.problemaClave(nueva);
+      if (problema) return json(res, 400, { error: problema });
+      await acceso.fijarClave(String(nueva));
+      if (!local) res.setHeader("Set-Cookie", acceso.cookieSesion(await acceso.crearSesion(req), req)); // este móvil sigue dentro
+      if (!tenia) iniciarTunel(PORT);
+      return json(res, 200, { ok: true, primera: !tenia });
     }
-    const p = path.resolve(PUBLIC, "." + (url.pathname === "/" ? "/index.html" : decodeURIComponent(url.pathname)));
-    if (!p.startsWith(PUBLIC)) { res.writeHead(403); return res.end(); }
-    return serveFile(res, p);
-  } catch (e) { res.writeHead(500); res.end(e.message); }
-}).on("error", (e) => {
+    if (req.method === "POST" && ruta === "/api/acceso/cerrar-todas") {
+      await acceso.cerrarTodas();
+      if (!local) res.setHeader("Set-Cookie", acceso.cookieSesion(await acceso.crearSesion(req), req));
+      return json(res, 200, { ok: true });
+    }
+    if (req.method === "POST" && ruta === "/api/salir") {
+      await acceso.cerrarSesion(req);
+      res.setHeader("Set-Cookie", acceso.cookieBorrada(req));
+      return json(res, 200, { ok: true });
+    }
+    if (req.method === "POST" && ruta === "/api/claves") {
+      const { nombre, valor } = await readBody(req, 10_000);
+      try { await guardarClave(String(nombre || ""), valor); } catch (e) { return json(res, 400, { error: e.message }); }
+      if (nombre === "NGROK_AUTHTOKEN" && (await acceso.tieneClave())) reiniciarTunel();
+      return json(res, 200, { ok: true, claves: estadoClaves() });
+    }
+    if (req.method === "POST" && ruta === "/api/tunel/reiniciar") {
+      if (!(await acceso.tieneClave())) return json(res, 409, { error: "Primero cree la contraseña." });
+      reiniciarTunel();
+      return json(res, 200, { ok: true });
+    }
+
+    if (ruta.startsWith("/proyectos/")) {
+      return serveFile(req, res, safeProjectPath(decodeURIComponent(ruta.slice("/proyectos/".length))), { "Content-Security-Policy": AISLADO });
+    }
+    const p = path.resolve(PUBLIC, "." + (ruta === "/" ? "/index.html" : decodeURIComponent(ruta)));
+    if (!p.startsWith(PUBLIC + path.sep)) { res.writeHead(403); return res.end(); }
+    return serveFile(req, res, p);
+  } catch (e) {
+    if (!res.headersSent) return json(res, e.codigo || (e instanceof URIError ? 400 : 500), { error: e.message });
+    res.end();
+  }
+}
+
+// Solo escucha en este PC (127.0.0.1 y ::1). Desde el móvil se entra por el túnel HTTPS con contraseña.
+// JARVIS_LAN=1 en .env la abre también a la WiFi de casa (sigue pidiendo contraseña).
+const HOST = process.env.JARVIS_HOST || (process.env.JARVIS_LAN === "1" ? "::" : "127.0.0.1");
+const servidor = http.createServer(manejar);
+servidor.on("error", (e) => {
   if (e.code === "EADDRINUSE") console.log(`\n  ◉ JARVIS ya estaba encendido → http://localhost:${PORT}\n`);
   else throw e;
-}).listen(PORT, () => console.log(`\n  ◉ JARVIS en línea → http://localhost:${PORT}\n  Desde su celular u otra PC (misma WiFi): ${Object.values(os.networkInterfaces()).flat().filter((i) => i && i.family === "IPv4" && !i.internal).map((i) => `http://${i.address}:${PORT}`).join("  ") || "—"}\n  Cerebro: ${USAR_CLAUDE ? "Claude (por internet)" : `local gratis (${MODELO_LOCAL})`}\n  (No cierre esta ventana mientras use a Jarvis)\n`));
+});
+servidor.listen(PORT, HOST, async () => {
+  if (HOST === "127.0.0.1") http.createServer(manejar).on("error", () => {}).listen(PORT, "::1");
+  console.log(`\n  ◉ JARVIS en línea → http://localhost:${PORT}\n  Cerebro: ${USAR_CLAUDE ? "Claude (por internet)" : `local gratis (${MODELO_LOCAL})`}\n  (No cierre esta ventana mientras use a Jarvis)\n`);
+  if (await acceso.tieneClave()) iniciarTunel(PORT);
+  else console.log("  📱 Para usar Jarvis en el móvil: toque AJUSTES y cree su contraseña.\n");
+});
+alCambiarTunel((t, antes) => {
+  if (t.url && t.url !== antes) console.log(`\n  📱 Jarvis en el móvil → ${t.url}\n     ${t.proveedor === "ngrok" ? "(enlace fijo)" : "(enlace temporal: cambia al reiniciar; para uno fijo, AJUSTES → ngrok)"}\n`);
+  else if (t.estado === "error" && t.error) console.log("  ⚠ Túnel del móvil: " + t.error);
+});
+for (const s of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(s, () => { detenerTunel(); process.exit(0); });
+process.on("exit", detenerTunel);

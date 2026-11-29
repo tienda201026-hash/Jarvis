@@ -10,6 +10,14 @@ Tu asistente personal por voz, con interfaz HUD estilo Iron Man, impulsado por C
 - 📅 **Agenda y tareas** ("Jarvis, agrega reunión con Carlos mañana a las 5").
 - 🧠 **Memoria permanente** de tus metas y preferencias.
 
+## 📱 Jarvis en el móvil (su PC no necesita micrófono)
+1. Abra Jarvis en el PC → toque **AJUSTES** → cree su **contraseña**.
+2. Jarvis abre solo un **enlace cifrado HTTPS** (aparece en AJUSTES con un código QR). Escanéelo con el móvil, entre con la contraseña y toque el núcleo para hablar. Funciona en casa y fuera de casa, mientras el PC tenga Jarvis abierto.
+3. **Enlace fijo (recomendado, gratis):** cree una cuenta en [ngrok.com](https://dashboard.ngrok.com/signup), copie su *Authtoken* y péguelo en AJUSTES → *Enlace fijo*. Así el enlace no cambia nunca.
+4. **Atajos de voz:** iPhone → app *Atajos* → nuevo atajo → *Abrir URL* con su enlace → llámelo **Jarvis** → diga **"Oye Siri, Jarvis"**. Android → abra el enlace en Chrome → menú ⋮ → *Instalar aplicación* → diga **"Hey Google, abre Jarvis"**. Los pasos detallados están en AJUSTES.
+
+Seguridad: en el propio PC no pide contraseña; desde fuera todo la pide (se guarda cifrada con scrypt), la sesión dura 30 días, 5 intentos fallidos bloquean 15 minutos, ninguna web ajena puede darle órdenes y las páginas que crea Jarvis se abren aisladas. Para apagar el acceso móvil, ponga `JARVIS_TUNEL=no` en el archivo `.env`.
+
 ## 🛒 Modo dropshipping (ThermoCup)
 - **Escucha sola**: al abrir Jarvis ya le está escuchando; solo hable. (La primera vez el navegador pide permiso de micrófono.)
 - **Shopify real**: productos, pedidos, ventas y códigos de descuento de su tienda. Los productos nuevos se crean en **borrador** hasta que usted diga "publícalo".
@@ -51,6 +59,7 @@ terminal, edición de código, publicación, y conectores como **Shopify** para 
 
 ## Archivos
 - `server.js` → el cerebro (Claude + herramientas)
-- `public/index.html` → la interfaz HUD con el orbe
+- `public/index.html` → la interfaz HUD con el orbe · `public/ajustes.html` → móvil, contraseña y conexiones
+- `herramientas/acceso.mjs` → contraseña y sesiones · `herramientas/tunel.mjs` → enlace HTTPS del móvil
 - `proyectos/` → todo lo que Jarvis construye
-- `memoria/memoria.json` → agenda y recuerdos
+- `memoria/` → agenda, recuerdos, contraseña y conexiones (nunca se sube a GitHub)

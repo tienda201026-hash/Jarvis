@@ -2,10 +2,9 @@ node_modules/
 .env
 .version
 .acceso-creado
-memoria/memoria.json
+memoria/*
+!memoria/.gitkeep
 proyectos/*
 !proyectos/.gitkeep
 *.mp4
 captura-*.png
-memoria/shopify.json
-memoria/skills/

@@ -1,0 +1,22 @@
+{
+  "name": "J.A.R.V.I.S.",
+  "short_name": "Jarvis",
+  "description": "Su asistente personal por voz",
+  "id": "/",
+  "start_url": "/?escuchar=1",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#070103",
+  "theme_color": "#070103",
+  "lang": "es",
+  "icons": [
+    { "src": "/iconos/jarvis-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/iconos/jarvis-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/iconos/jarvis-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Hablar con Jarvis", "short_name": "Hablar", "url": "/?escuchar=1", "icons": [{ "src": "/iconos/jarvis-192.png", "sizes": "192x192" }] },
+    { "name": "Ajustes y conexiones", "short_name": "Ajustes", "url": "/ajustes" }
+  ]
+}

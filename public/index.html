@@ -2,7 +2,15 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#070103">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Jarvis">
+<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
+<link rel="icon" href="/iconos/favicon-32.png">
+<link rel="apple-touch-icon" href="/iconos/apple-touch-icon.png">
 <title>J.A.R.V.I.S. — Centro de Mando</title>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -70,7 +78,7 @@
   .msg.yo::before { content: "USTED ▸ "; font: 10px "JetBrains Mono"; letter-spacing: .2em; color: var(--rd); }
   .msg.jarvis::before { content: "JARVIS ▸ "; font: 600 10px "JetBrains Mono"; letter-spacing: .2em; color: var(--r); }
   form { display: flex; gap: 8px; background: rgba(20,2,6,.75); border: 1px solid var(--line); padding: 6px; backdrop-filter: blur(6px); box-shadow: 0 0 30px rgba(255,45,74,.15); }
-  #q { flex: 1; background: transparent; border: 0; color: #fff; padding: 10px 12px; font: 16px "Space Grotesk"; outline: none; }
+  #q { flex: 1; min-width: 0; background: transparent; border: 0; color: #fff; padding: 10px 12px; font: 16px "Space Grotesk"; outline: none; }
   #q::placeholder { color: var(--dim); }
   button { background: transparent; border: 1px solid var(--line); color: var(--r2); font: 600 10px "JetBrains Mono"; letter-spacing: .2em; padding: 0 16px; cursor: pointer; transition: .2s; }
   button:hover, button.on { background: var(--r); border-color: var(--r); color: #fff; box-shadow: 0 0 18px var(--glow); }
@@ -96,6 +104,16 @@
     .panel { display: none; } header .right span, header .sep, header > span:nth-of-type(3) { display: none; }
     #mic { flex: 0 0 46px; } form button:last-child { padding: 0 10px; }
     #screen { inset: 70px 8px 8px; }
+  }
+  /* Móvil: zonas seguras (muesca, barra inferior) y panel de proyectos desplegable */
+  header { padding-top: max(16px, env(safe-area-inset-top)); }
+  #console { bottom: max(24px, env(safe-area-inset-bottom)); }
+  #verProy { display: none; }
+  #screen video { flex: 1; min-height: 0; width: 100%; background: #000; object-fit: contain; }
+  @media (max-width: 760px) {
+    #verProy { display: inline-block; }
+    #pProy.abierto { display: block; position: fixed; inset: 64px 10px auto 10px; width: auto; max-height: 58vh; overflow: auto; z-index: 8; }
+    .opts { gap: 10px; }
   }
 </style>
 </head>
@@ -131,16 +149,19 @@
     <label><input type="checkbox" id="voz" checked> RESPUESTA EN VOZ</label>
     <label>VOZ <select id="vozSel" aria-label="Voz de Jarvis"></select></label>
     <button type="button" id="reset">NUEVA SESIÓN</button>
+    <button type="button" id="verProy">PROYECTOS</button>
+    <button type="button" id="ajustes" title="Móvil, contraseña y conexiones">AJUSTES</button>
   </div>
 </section>
 
-<div id="screen"><div class="bar">PANTALLA ▸ <span id="scrTitle"></span><button id="scrNew">ABRIR EN PESTAÑA</button><button id="scrClose">CERRAR ✕</button></div><iframe id="scrFrame" title="Vista previa del proyecto"></iframe></div>
+<div id="screen"><div class="bar">PANTALLA ▸ <span id="scrTitle"></span><button id="scrShare" hidden>COMPARTIR</button><button id="scrNew">ABRIR EN PESTAÑA</button><button id="scrClose">CERRAR ✕</button></div><iframe id="scrFrame" title="Vista previa del proyecto"></iframe><video id="scrVideo" controls playsinline hidden></video></div>
 
 <script>
 const $ = (s) => document.querySelector(s);
 const log = $("#log"), statusEl = $("#status");
 let JEFE = "Niño Gordo con Sobrepeso"; // se actualiza con el nombre configurado en el servidor
 let state = "idle", busy = false, level = 0; // level = intensidad de audio 0..1
+const MOVIL = matchMedia("(pointer: coarse)").matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 
 /* ═════════════ Protocolo en vivo ═════════════ */
 function proto(text) {
@@ -312,7 +333,12 @@ frame();
 
 // tocar el núcleo = empezar / terminar conversación
 const hitOrb = (e) => Math.hypot(e.clientX - innerWidth / 2, e.clientY - innerHeight * .38) < Math.min(innerWidth, innerHeight) * .13 * 1.8;
-cv.addEventListener("click", (e) => { if (hitOrb(e)) toggleConv(); });
+// (si Jarvis está hablando o pensando, el toque lo interrumpe y se queda escuchando)
+cv.addEventListener("click", (e) => {
+  if (!hitOrb(e)) return;
+  if (busy || talking()) { interrupt(); if (!convMode) toggleConv(); else startRec(); }
+  else toggleConv();
+});
 cv.addEventListener("mousemove", (e) => { cv.style.cursor = hitOrb(e) ? "pointer" : "default"; });
 
 /* ═════════════ Micrófono → la esfera reacciona a tu voz ═════════════ */
@@ -358,10 +384,10 @@ function say(s) {
   if (voice) u.voice = voice; u.lang = voice?.lang || "es-MX"; u.rate = .97; u.pitch = .9;
   let lastWord = 0;
   // el volumen sigue las palabras que va diciendo: sube en cada palabra y baja en las pausas
-  u.onstart = () => { setState("speaking"); sys("voz", "HABLA", 100); clearInterval(talkTimer); lastWord = performance.now();
+  u.onstart = () => { pausarEscucha(); setState("speaking"); sys("voz", "HABLA", 100); clearInterval(talkTimer); lastWord = performance.now();
     talkTimer = setInterval(() => { level *= .8; if (performance.now() - lastWord > 450) level = Math.max(level, .25 + Math.random() * .45); }, 60); };
   u.onboundary = (e) => { lastWord = performance.now(); level = Math.min(1, .45 + (e.charLength || 4) * .06 + (/[A-ZÁÉÍÓÚ]/.test(clean[e.charIndex] || "") ? .1 : 0)); };
-  u.onend = u.onerror = () => { if (!talking()) { clearInterval(talkTimer); level = 0; sys("voz", "LISTO", 30); if (!busy) setState(convMode ? "listening" : "idle"); } };
+  u.onend = u.onerror = () => { if (!talking()) { clearInterval(talkTimer); level = 0; sys("voz", "LISTO", 30); reanudarEscucha(); if (!busy) setState(convMode ? "listening" : "idle"); } };
   recentSpoken = (recentSpoken + " " + clean).slice(-500);
   spokeThisTurn = true;
   speechSynthesis.speak(u);
@@ -374,7 +400,11 @@ function speakChunk(text, final) {
   speakBuf = final ? "" : parts.pop();
   parts.forEach(say);
 }
-function shutUp() { speakBuf = ""; speechSynthesis.cancel(); clearInterval(talkTimer); level = 0; }
+function shutUp() { speakBuf = ""; speechSynthesis.cancel(); clearInterval(talkTimer); level = 0; reanudarEscucha(); }
+// En el móvil el micrófono oye al altavoz: mientras Jarvis habla deja de escuchar (toque el núcleo para cortarlo).
+let pausaEco = false;
+function pausarEscucha() { if (MOVIL && convMode && rec) { pausaEco = true; try { rec.abort(); } catch {} } }
+function reanudarEscucha() { if (pausaEco) { pausaEco = false; if (convMode) setTimeout(startRec, 250); } }
 
 /* ═════════════ Voz: escuchar (manos libres, se puede interrumpir) ═════════════ */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -394,6 +424,7 @@ if (SR) {
     for (let i = base; i < e.results.length; i++) { text += e.results[i][0].transcript; if (!e.results[i].isFinal) allFinal = false; }
     text = text.trim();
     if (!text || isEcho(text)) return;
+    if (MOVIL) { level = .85; setTimeout(() => (level = .2), 260); } // el núcleo reacciona a su voz
     if (busy || talking()) { if (norm(text).length < 2) return; interrupt(); } // el Señor toma la palabra
     $("#q").value = text; setState("listening");
     const len = e.results.length;
@@ -402,14 +433,14 @@ if (SR) {
     // en cuanto deja de hablar ~0.7 s, se envía (sin esperar a que el navegador "cierre" la frase)
     if (allFinal) submit(); else endTimer = setTimeout(submit, 700);
   };
-  rec.onend = () => { recOn = false; base = 0; if (convMode) setTimeout(startRec, 120); else if (state === "listening") setState("idle"); };
+  rec.onend = () => { recOn = false; base = 0; if (convMode && !pausaEco) setTimeout(startRec, 120); else if (!convMode && state === "listening") setState("idle"); };
   rec.onerror = (e) => { if (e.error === "not-allowed" || e.error === "service-not-allowed") { proto("Micrófono bloqueado"); statusEl.textContent = "Permita el micrófono"; convMode = false; $("#mic").classList.remove("on"); } };
 }
 function startRec() { if (rec && !recOn) try { rec.start(); } catch {} }
 function toggleConv() {
-  if (!rec) { statusEl.textContent = "Use Google Chrome para conversar por voz"; return; }
+  if (!rec) { statusEl.textContent = "Use Chrome o Safari para conversar por voz"; return; }
   convMode = !convMode; $("#mic").classList.toggle("on", convMode);
-  if (convMode) { initMicLevel(); startRec(); if (!busy && !talking()) setState("listening"); proto("Modo conversación activado"); }
+  if (convMode) { if (!MOVIL) initMicLevel(); startRec(); if (!busy && !talking()) setState("listening"); proto("Modo conversación activado"); }
   else { clearTimeout(endTimer); rec.abort(); proto("Modo conversación desactivado"); if (!busy && !talking()) setState("idle"); }
 }
 $("#mic").onclick = toggleConv;
@@ -448,6 +479,7 @@ async function runTurn(text) {
   const out = addMsg("jarvis", "");
   try {
     const res = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mensaje: text }), signal: ctl.signal });
+    if (res.status === 401) { location.href = "/entrar?volver=/"; return; }
     const reader = res.body.getReader(), dec = new TextDecoder(); let b = "";
     while (true) {
       const { value, done } = await reader.read(); if (done) break;
@@ -458,7 +490,7 @@ async function runTurn(text) {
         const { type, data } = JSON.parse(ev.slice(6));
         if (type === "text") { out.textContent += data; speakChunk(data, false); log.scrollTop = log.scrollHeight; }
         else if (type === "status") { statusEl.textContent = data; proto(data.replace("…", "")); statusToSystems(data); if (!spokeThisTurn && !out.textContent) say("Un momento, " + JEFE + "."); }
-        else if (type === "archivo") { proto("Archivo creado: " + data); if (/\.html?$/i.test(data)) openScreen(data); }
+        else if (type === "archivo") { proto("Archivo creado: " + data); if (/\.html?$/i.test(data) || esVideo(data)) openScreen(data); }
         else if (type === "refresh") refresh();
         else if (type === "error") { out.textContent += "\n⚠ " + data; proto("Error en el núcleo"); }
       }
@@ -477,12 +509,31 @@ $("#reset").onclick = async () => { interrupt(); await fetch("/api/reiniciar", {
 
 /* ═════════════ Pantalla holográfica ═════════════ */
 const fileUrl = (p) => "/proyectos/" + p.split("/").map(encodeURIComponent).join("/");
-function openScreen(p) {
-  $("#scrTitle").textContent = p; $("#scrFrame").src = fileUrl(p) + "?t=" + Date.now();
-  $("#screen").classList.add("open"); proto("Mostrando en pantalla: " + p);
+const esVideo = (p) => /\.(mp4|webm|mov)$/i.test(p);
+let pantallaUrl = "", pantallaArchivo = "", pantallaBlob = null;
+function mostrar(url, titulo, video) {
+  pantallaUrl = url; $("#scrTitle").textContent = titulo;
+  $("#scrFrame").hidden = video; $("#scrVideo").hidden = !video;
+  if (video) { $("#scrFrame").src = "about:blank"; $("#scrVideo").src = url; }
+  else { $("#scrVideo").removeAttribute("src"); $("#scrFrame").src = url; }
+  // Compartir (TikTok, Instagram, YouTube…) desde el móvil: el vídeo se prepara al abrirlo, así el botón responde al instante.
+  const compartible = video && navigator.canShare && MOVIL;
+  $("#scrShare").hidden = !compartible;
+  pantallaBlob = compartible ? fetch(url).then((r) => r.blob()) : null;
+  $("#screen").classList.add("open");
 }
-$("#scrClose").onclick = () => { $("#screen").classList.remove("open"); $("#scrFrame").src = "about:blank"; };
-$("#scrNew").onclick = () => open(fileUrl($("#scrTitle").textContent), "_blank");
+function openScreen(p) { pantallaArchivo = p; mostrar(fileUrl(p) + (esVideo(p) ? "" : "?t=" + Date.now()), p, esVideo(p)); proto("Mostrando en pantalla: " + p); }
+$("#scrClose").onclick = () => { $("#screen").classList.remove("open"); $("#scrFrame").src = "about:blank"; const v = $("#scrVideo"); v.pause(); v.removeAttribute("src"); v.load(); pantallaBlob = null; };
+$("#scrNew").onclick = () => open(pantallaUrl, "_blank");
+$("#scrShare").onclick = async () => {
+  try {
+    const blob = await pantallaBlob;
+    const nombre = pantallaArchivo.split("/").pop();
+    await navigator.share({ files: [new File([blob], nombre, { type: blob.type || "video/mp4" })], title: nombre });
+  } catch (e) { if (e.name !== "AbortError") proto("No se pudo compartir: " + e.message); }
+};
+$("#ajustes").onclick = () => { pantallaArchivo = ""; mostrar("/ajustes", "AJUSTES Y CONEXIONES", false); };
+$("#verProy").onclick = () => $("#pProy").classList.toggle("abierto");
 addEventListener("keydown", (e) => { if (e.key === "Escape") $("#scrClose").click(); });
 
 /* ═════════════ Paneles ═════════════ */
@@ -491,14 +542,26 @@ function fill(ul, items, render, empty) {
   if (!items.length) { ul.innerHTML = `<li class="muted">${empty}</li>`; return; }
   for (const it of items) { const li = document.createElement("li"); render(li, it); ul.appendChild(li); }
 }
+let movilVisto = null;
+function movilEstado(m) {
+  if (!m) return;
+  const clave = !m.tieneClave ? "sin-clave" : m.url || "";
+  if (clave === movilVisto) return;
+  movilVisto = clave;
+  if (!m.tieneClave) proto("Móvil: cree su contraseña en AJUSTES");
+  else if (m.url) proto("Móvil en línea · ver AJUSTES");
+}
 async function refresh() {
   try {
-    const s = await (await fetch("/api/estado")).json();
+    const r = await fetch("/api/estado");
+    if (r.status === 401) { location.href = "/entrar?volver=/"; return; }
+    const s = await r.json();
+    movilEstado(s.movil);
     if (s.nombre) JEFE = s.nombre;
     const pend = s.tareas.filter((t) => !t.hecha).length; $("#nTareas").textContent = pend;
     fill($("#tareas"), s.tareas, (li, t) => { li.append(`#${t.id} ${t.titulo}`); if (t.cuando) { const sm = document.createElement("small"); sm.textContent = t.cuando; li.appendChild(sm); } if (t.hecha) li.className = "done"; }, "Agenda despejada.");
     $("#nProy").textContent = s.proyectos.length;
-    fill($("#proyectos"), s.proyectos, (li, p) => { const a = document.createElement("a"); a.textContent = p; a.onclick = () => /\.html?$/i.test(p) ? openScreen(p) : open(fileUrl(p), "_blank"); li.appendChild(a); }, "Aún no hay proyectos.");
+    fill($("#proyectos"), s.proyectos, (li, p) => { const a = document.createElement("a"); a.textContent = p; a.onclick = () => { $("#pProy").classList.remove("abierto"); (/\.html?$/i.test(p) || esVideo(p)) ? openScreen(p) : open(fileUrl(p), "_blank"); }; li.appendChild(a); }, "Aún no hay proyectos.");
     fill($("#memoria"), s.recuerdos.slice(-8).reverse(), (li, r) => li.textContent = r.dato, "Sin recuerdos aún.");
   } catch { proto("Núcleo fuera de línea"); }
 }
@@ -512,9 +575,18 @@ setTimeout(() => addMsg("jarvis", "Buenas, " + JEFE + ". Todos los sistemas en l
 // (El navegador pide permiso de micrófono solo la primera vez; después lo recuerda.)
 function arrancarEscucha() { if (rec && !convMode) toggleConv(); }
 setTimeout(arrancarEscucha, 1200);
-// Si el navegador bloqueó el micrófono o la voz hasta la primera interacción, cualquier toque/tecla lo desbloquea.
-const desbloquear = (e) => { if (e.target !== cv) arrancarEscucha(); speechSynthesis.resume(); removeEventListener("pointerdown", desbloquear); removeEventListener("keydown", desbloquear); };
-addEventListener("pointerdown", desbloquear); addEventListener("keydown", desbloquear);
+// Los móviles solo dejan usar micrófono y voz tras un toque: el primero de todos los desbloquea.
+// (pointerup/touchend cuentan como gesto en iPhone y Android; pointerdown no.)
+const GESTOS = ["pointerup", "touchend", "keydown"];
+const desbloquear = (e) => {
+  GESTOS.forEach((g) => removeEventListener(g, desbloquear, true));
+  try { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; speechSynthesis.speak(u); } catch {}
+  speechSynthesis.resume();
+  if (e.target !== cv && !e.target.closest?.("button, a, input, select, label, #screen")) arrancarEscucha();
+};
+GESTOS.forEach((g) => addEventListener(g, desbloquear, true));
+// App instalable + aviso amable si el PC está apagado
+if ("serviceWorker" in navigator && isSecureContext) navigator.serviceWorker.register("/sw.js").catch(() => {});
 // Si la pestaña vuelve a primer plano (ej. al abrirla con "Jarvis" desde el móvil), vuelve a escuchar.
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { if (!convMode) arrancarEscucha(); else startRec(); } });
 </script>
