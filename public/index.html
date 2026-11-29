@@ -111,6 +111,7 @@
   #verProy { display: none; }
   #screen video { flex: 1; min-height: 0; width: 100%; background: #000; object-fit: contain; }
   @media (max-width: 760px) {
+    #screen .bar { flex-wrap: wrap; gap: 8px; } #screen .bar span { flex-basis: 100%; order: -1; } #scrNew { display: none; }
     #verProy { display: inline-block; }
     #pProy.abierto { display: block; position: fixed; inset: 64px 10px auto 10px; width: auto; max-height: 58vh; overflow: auto; z-index: 8; }
     .opts { gap: 10px; }
