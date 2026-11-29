@@ -156,6 +156,36 @@
     <p class="nota" id="notaAtajo" hidden>Con el enlace temporal tendrá que actualizar el atajo cada vez que se reinicie Jarvis. Active el enlace fijo de ngrok y configúrelo una sola vez.</p>
   </section>
 
+  <!-- ═══════════ SHOPIFY ═══════════ -->
+  <section id="shopify">
+    <h2>Tienda Shopify · ThermoCup</h2>
+    <p class="lead">Jarvis gestiona su tienda real: productos (en borrador hasta que usted diga), pedidos, ventas y descuentos.</p>
+    <div class="fila"><span class="estado" id="shEstado">—</span><span class="muted" id="shDetalle"></span></div>
+    <p class="msg" id="mShopify"></p>
+    <div class="fila" id="shAcciones" hidden><button id="shProbar">PROBAR CONEXIÓN</button><button id="shQuitar">DESCONECTAR</button></div>
+
+    <details id="dShopify">
+      <summary id="shResumen">Conectar la tienda (5 minutos, una sola vez)</summary>
+      <ol>
+        <li>Entre en <a class="btn" href="https://dev.shopify.com/dashboard" target="_blank" rel="noopener">dev.shopify.com</a> con la cuenta <b>dueña de la tienda</b> → <b>Apps</b> → abra su app (o <b>Create app</b> → nombre <i>Jarvis</i>).</li>
+        <li><b>Versions</b> → <b>Create version</b> → en <i>Access scopes</i> ponga:<br><code>read_products,write_products,read_orders,write_discounts,read_publications,write_publications</code><br>→ <b>Release</b>.</li>
+        <li><b>Settings</b> → <b>Access requests</b> → <i>Protected customer data</i> → <b>Manage</b> → marque <b>Customer data</b> (para leer pedidos; nombre, email y dirección no hacen falta) → <b>Save</b>. En apps propias no hay revisión.</li>
+        <li>Botón <b>Install app</b> → elija su tienda <b>ThermoCup</b> → <b>Install</b>.</li>
+        <li><b>Settings</b> → copie <b>Client ID</b> y <b>Secret</b> y péguelos aquí:</li>
+      </ol>
+      <form id="fShopify" autocomplete="off">
+        <label for="shTienda">Tienda (.myshopify.com)</label>
+        <input id="shTienda" value="mythermocupstore.myshopify.com" spellcheck="false" autocapitalize="off">
+        <label for="shId">Client ID</label>
+        <input id="shId" spellcheck="false" autocapitalize="off" autocomplete="off">
+        <label for="shSecret">Secret</label>
+        <input id="shSecret" type="password" spellcheck="false" autocomplete="off">
+        <p class="muted">Jarvis prueba los datos antes de guardarlos. Se guardan solo en este PC (memoria/shopify.json), nunca en GitHub.</p>
+        <button class="prim">CONECTAR</button>
+      </form>
+    </details>
+  </section>
+
   <div id="extra"></div>
 </div>
 
@@ -202,8 +232,39 @@ function pintar(s) {
   $("#actualCaja").hidden = s.local;
   $("#salir").hidden = s.local;
   $("#nSesiones").textContent = s.sesiones ?? 0;
+  pintarShopify(s.shopify || {});
   if (window.pintarExtra) window.pintarExtra(s);
 }
+
+let shopifyAbierto = null;
+function pintarShopify(sh) {
+  const e = $("#shEstado");
+  e.textContent = sh.conectado ? "Conectada" : "Sin conectar";
+  e.className = "estado " + (sh.conectado ? "ok" : "warn");
+  $("#shDetalle").textContent = sh.conectado ? `${sh.nombre || ""} · ${sh.tienda}${sh.desde ? " · desde " + new Date(sh.desde).toLocaleDateString("es") : ""}` : "";
+  $("#shAcciones").hidden = !sh.conectado;
+  $("#shResumen").textContent = sh.conectado ? "Cambiar las credenciales" : "Conectar la tienda (5 minutos, una sola vez)";
+  if (shopifyAbierto === null) { shopifyAbierto = !sh.conectado; $("#dShopify").open = shopifyAbierto; }
+}
+$("#fShopify").onsubmit = (ev) => { ev.preventDefault(); enviar(ev.submitter || $("#fShopify button"), async () => {
+  mensaje("#mShopify", "Probando la conexión con Shopify…", true);
+  try {
+    const j = await api("/api/shopify/conectar", { tienda: $("#shTienda").value, client_id: $("#shId").value, client_secret: $("#shSecret").value });
+    $("#shSecret").value = ""; $("#shId").value = "";
+    mensaje("#mShopify", j.mensaje, !/Faltan permisos/.test(j.mensaje));
+    $("#dShopify").open = false; pintarShopify(j.estado);
+  } catch (e) { mensaje("#mShopify", e.message, false); }
+}); };
+$("#shProbar").onclick = () => enviar($("#shProbar"), async () => {
+  mensaje("#mShopify", "Comprobando…", true);
+  try { const j = await api("/api/shopify/estado?probar=1"); mensaje("#mShopify", j.ok ? j.mensaje : j.error, j.ok && !j.faltan?.length); }
+  catch (e) { mensaje("#mShopify", e.message, false); }
+});
+$("#shQuitar").onclick = () => enviar($("#shQuitar"), async () => {
+  if (!confirm("¿Desconectar la tienda de Jarvis? (La app sigue instalada en Shopify.)")) return;
+  try { const j = await api("/api/shopify/desconectar", {}); mensaje("#mShopify", j.mensaje, true); shopifyAbierto = null; refrescar(); }
+  catch (e) { mensaje("#mShopify", e.message, false); }
+});
 
 async function refrescar() {
   clearTimeout(temporizador);

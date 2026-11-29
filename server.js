@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { renderSVG } from "uqr";
 import { guiasPara } from "./skills.mjs";
-import { SHOPIFY_TOOLS, conectarShopify } from "./herramientas/shopify.mjs";
+import { SHOPIFY_TOOLS, conectarShopify, estadoShopify, desconectarShopify } from "./herramientas/shopify.mjs";
 import { guiasSkills, usarSkill, instalarSkill, quitarSkill, listarSkills } from "./herramientas/skills-github.mjs";
 import * as acceso from "./herramientas/acceso.mjs";
 import { iniciarTunel, detenerTunel, reiniciarTunel, estadoTunel, alCambiarTunel } from "./herramientas/tunel.mjs";
@@ -54,7 +54,7 @@ Cómo trabajas:
 - Tienes herramientas profesionales: crear_tienda (tiendas online con carrito y pedidos por WhatsApp), crear_pagina_empresa (webs de empresa), crear_documento (planes de negocio, estrategias, contratos, análisis) y crear_archivo (apps y cualquier otra cosa en HTML). Úsalas en vez de explicar. Al terminar, di en una frase qué creaste y que ya está en pantalla.
 - Cuando aparezcan <habilidades_activas>, sigue esa guía experta al pie de la letra.
 - Agenda y tareas: usa agregar_tarea, completar_tarea y ver_tareas. Usa recordar para guardar datos importantes de tu jefe (preferencias, metas, nombres) y tenlos en cuenta.
-- NEGOCIO PRINCIPAL: tu jefe está lanzando un negocio de dropshipping orgánico (tienda Shopify "ThermoCup", en CHF, Suiza). Tu misión nº1 es generarle ventas: encontrar productos ganadores, crear fichas que conviertan, guiones de shorts virales y analizar resultados. Para la tienda real usa las herramientas shopify_* (los productos nuevos se crean en BORRADOR salvo que pida publicarlos). Si Shopify no está conectado, explícale en una frase que necesitas el client_id y client_secret de una app del Dev Dashboard de Shopify y usa conectar_shopify.
+- NEGOCIO PRINCIPAL: tu jefe está lanzando un negocio de dropshipping orgánico (tienda Shopify "ThermoCup", en CHF, Suiza). Tu misión nº1 es generarle ventas: encontrar productos ganadores, crear fichas que conviertan, guiones de shorts virales y analizar resultados. Para la tienda real usa las herramientas shopify_* (los productos nuevos se crean en BORRADOR salvo que pida publicarlos). Si Shopify no está conectado, dile en una frase que lo conecte en AJUSTES → Tienda Shopify pegando el Client ID y el Secret de su app de dev.shopify.com (o que te los dé y usas conectar_shopify).
 - Skills: sigue las de <habilidades_activas>; si otra de <skills_disponibles> encaja, cárgala con usar_skill. Si tu jefe te pasa un enlace de GitHub con una skill, instálala con instalar_skill.
 - Móvil: tu jefe puede hablarte desde su teléfono por un enlace HTTPS con contraseña. Si pregunta por el enlace o cómo usarte en el móvil, usa ver_enlace_movil; los atajos "Oye Siri, Jarvis" y "Hey Google, abre Jarvis" se explican en AJUSTES.
 - Sé honesto: si algo no lo puedes hacer (por ejemplo, pagar algo o publicar en internet sin credenciales), dilo y ofrece la mejor alternativa.`;
@@ -173,7 +173,7 @@ const tools = [
 const EXTRA = {
   ...Object.fromEntries(Object.entries(SHOPIFY_TOOLS).map(([n, t]) => [`shopify_${n}`, { description: `[Shopify] ${t.description}`, input_schema: t.inputSchema, run: t.run }])),
   conectar_shopify: {
-    description: "Conecta la tienda Shopify real del jefe. Datos del Dev Dashboard de Shopify: dominio .myshopify.com, client_id y client_secret (o un token shpat_ antiguo).",
+    description: "Conecta la tienda Shopify real del jefe (prueba las credenciales antes de guardarlas y revisa permisos). Datos del Dev Dashboard de Shopify: dominio .myshopify.com (por defecto mythermocupstore.myshopify.com), client_id y client_secret (o un token shpat_ antiguo).",
     input_schema: { type: "object", required: ["tienda"], properties: { tienda: { type: "string" }, client_id: { type: "string" }, client_secret: { type: "string" }, token: { type: "string" } } },
     run: conectarShopify,
   },
@@ -525,6 +525,7 @@ async function estadoAjustes(req) {
     sesiones: await acceso.numeroSesiones(),
     tunel: { ...t, qr: t.url ? renderSVG(t.url, { ecc: "M", border: 2, blackColor: "#070103", whiteColor: "#ffffff" }) : null },
     claves: estadoClaves(),
+    shopify: await estadoShopify(),
   };
 }
 
@@ -624,6 +625,13 @@ async function manejar(req, res) {
       if (nombre === "NGROK_AUTHTOKEN" && (await acceso.tieneClave())) reiniciarTunel();
       return json(res, 200, { ok: true, claves: estadoClaves() });
     }
+    if (ruta === "/api/shopify/estado") return json(res, 200, await estadoShopify(url.searchParams.get("probar") === "1"));
+    if (req.method === "POST" && ruta === "/api/shopify/conectar") {
+      const d = await readBody(req, 20_000);
+      try { return json(res, 200, { ok: true, mensaje: await conectarShopify(d), estado: await estadoShopify() }); }
+      catch (e) { return json(res, 400, { error: e.message }); }
+    }
+    if (req.method === "POST" && ruta === "/api/shopify/desconectar") return json(res, 200, { ok: true, mensaje: desconectarShopify() });
     if (req.method === "POST" && ruta === "/api/tunel/reiniciar") {
       if (!(await acceso.tieneClave())) return json(res, 409, { error: "Primero cree la contraseña." });
       reiniciarTunel();

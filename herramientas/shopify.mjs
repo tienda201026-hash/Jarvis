@@ -1,50 +1,91 @@
 // JARVIS — herramientas de Shopify (Admin GraphQL). Las usan el Jarvis principal y el servidor MCP de OpenJarvis.
-// Credenciales en memoria/shopify.json:
+// Credenciales en memoria/shopify.json (nunca se sube a GitHub):
 //   { "tienda": "mythermocupstore.myshopify.com", "client_id": "...", "client_secret": "..." }  ← app del Dev Dashboard (2026+)
 //   o { "tienda": "...", "token": "shpat_..." }  ← app personalizada antigua
+// Con client_id/secret se usa el "client credentials grant": token de 24 h que se renueva solo.
 // Por seguridad, los productos nuevos se crean como BORRADOR salvo que se pida publicar.
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const API = "2026-10";
-// Credenciales: memoria/shopify.json de la carpeta de Jarvis (nunca se sube a GitHub).
 export const CONF_PATH = process.env.SHOPIFY_MCP_CONFIG || join(dirname(fileURLToPath(import.meta.url)), "..", "memoria", "shopify.json");
-let cache = { token: null, vence: 0 };
+export const PERMISOS = ["read_products", "write_products", "read_orders", "write_discounts", "read_publications", "write_publications"];
+let cache = { token: null, vence: 0, de: "" };
 
 function conf() {
   let c;
   try { c = JSON.parse(readFileSync(CONF_PATH, "utf8")); }
-  catch { throw new Error("Shopify aún no está conectado. Dile a Jarvis: conecta mi tienda (necesita tienda, client_id y client_secret del Dev Dashboard de Shopify)."); }
+  catch { throw new Error("Shopify aún no está conectado. Conéctelo en AJUSTES → Tienda Shopify (necesita el Client ID y el Secret de su app en dev.shopify.com)."); }
   if (!c.tienda) throw new Error("Falta 'tienda' en shopify.json");
-  c.tienda = c.tienda.replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+  c.tienda = normalizarTienda(c.tienda);
   return c;
+}
+
+/** Acepta "mythermocupstore", "mythermocupstore.myshopify.com", https://… o admin.shopify.com/store/… */
+export function normalizarTienda(entrada) {
+  let t = String(entrada || "").trim().toLowerCase();
+  const admin = t.match(/admin\.shopify\.com\/store\/([a-z0-9][a-z0-9-]*)/);
+  if (admin) return `${admin[1]}.myshopify.com`;
+  t = t.replace(/^https?:\/\//, "").replace(/[/?#].*$/, "");
+  if (!t) throw new Error("Falta la tienda (ej. mythermocupstore.myshopify.com).");
+  if (!t.includes(".")) t += ".myshopify.com";
+  if (!/^[a-z0-9][a-z0-9-]*(\.[a-z0-9-]+)+$/.test(t)) throw new Error("Ese dominio de tienda no es válido.");
+  return t;
+}
+
+/** Traduce los errores de Shopify (vienen como páginas HTML) a algo que se entienda. */
+function explicar(status, cuerpo, tienda) {
+  const t = (String(cuerpo).match(/<title>([^<]*)<\/title>/i)?.[1] || String(cuerpo)).replace(/\s+/g, " ").trim().slice(0, 200);
+  if (/store unavailable|there.?s nothing here|not found/i.test(t) || status === 404) return `No encuentro la tienda ${tienda}. Use su dominio .myshopify.com (Shopify → Configuración → Dominios).`;
+  if (/application_cannot_be_found/i.test(t)) return "Ese Client ID no existe. Cópielo de dev.shopify.com → su app → Settings → Client ID.";
+  if (/shop_not_permitted/i.test(t)) return "La app y la tienda no están en la misma organización de Shopify. Cree la app en dev.shopify.com entrando con la cuenta dueña de la tienda ThermoCup, e instálela en esa tienda.";
+  if (/not.?installed|app_not_installed|uninstall/i.test(t)) return "La app aún no está instalada en la tienda: dev.shopify.com → su app → Install app → elija su tienda.";
+  if (/invalid_client|invalid.*secret|unauthorized|invalid_request/i.test(t) || status === 401) return "El Client secret no es correcto. Cópielo de dev.shopify.com → su app → Settings → Secret (botón de copiar).";
+  return `Shopify rechazó la conexión (${status}): ${t}`;
+}
+
+async function pedirToken(c) {
+  let r;
+  try {
+    r = await fetch(`https://${c.tienda}/admin/oauth/access_token`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+      body: new URLSearchParams({ grant_type: "client_credentials", client_id: c.client_id, client_secret: c.client_secret }),
+      redirect: "follow",
+    });
+  } catch (e) { throw new Error(`No pude contactar con ${c.tienda}: ${e.cause?.code || e.message}. ¿Hay internet y el dominio es correcto?`); }
+  const texto = await r.text();
+  if (!r.ok) throw new Error(explicar(r.status, texto, c.tienda));
+  let j; try { j = JSON.parse(texto); } catch { throw new Error(explicar(r.status, texto, c.tienda)); }
+  if (!j.access_token) throw new Error("Shopify no devolvió un token: " + texto.slice(0, 200));
+  return j;
 }
 
 async function token(c) {
   if (c.token) return c.token;
-  if (cache.token && Date.now() < cache.vence) return cache.token;
   if (!c.client_id || !c.client_secret) throw new Error("shopify.json necesita client_id y client_secret (o token).");
-  const r = await fetch(`https://${c.tienda}/admin/oauth/access_token`, {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ grant_type: "client_credentials", client_id: c.client_id, client_secret: c.client_secret }),
-  });
-  if (!r.ok) throw new Error(`Shopify rechazó las credenciales (${r.status}): ${(await r.text()).slice(0, 300)}`);
-  const j = await r.json();
-  cache = { token: j.access_token, vence: Date.now() + ((j.expires_in || 86400) - 300) * 1000 };
+  const de = `${c.tienda}|${c.client_id}`;
+  if (cache.token && cache.de === de && Date.now() < cache.vence) return cache.token;
+  const j = await pedirToken(c);
+  cache = { token: j.access_token, vence: Date.now() + ((j.expires_in || 86399) - 300) * 1000, de };
   return cache.token;
 }
 
-async function gql(query, variables = {}) {
-  const c = conf();
+async function gql(query, variables = {}, c = conf()) {
   const r = await fetch(`https://${c.tienda}/admin/api/${API}/graphql.json`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Shopify-Access-Token": await token(c) },
     body: JSON.stringify({ query, variables }),
   });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok || j.errors) throw new Error(`Error de Shopify (${r.status}): ${JSON.stringify(j.errors || j).slice(0, 500)}`);
+  if (r.status === 401 && !c.token) cache = { token: null, vence: 0, de: "" }; // token caducado o revocado: se pedirá otro
+  if (!r.ok || j.errors) {
+    const txt = JSON.stringify(j.errors || j);
+    if (/protected customer data|not approved to access/i.test(txt)) throw new Error("Shopify pide activar 'Protected customer data' para leer pedidos: dev.shopify.com → su app → Settings → Access requests → Protected customer data → Manage → marque Customer data → Save.");
+    if (/access denied|ACCESS_DENIED|merchant approval/i.test(txt)) throw new Error("A la app le falta un permiso para esto. Añádalo en dev.shopify.com → su app → Versions (nueva versión) y apruébelo en la tienda. " + txt.slice(0, 200));
+    throw new Error(`Error de Shopify (${r.status}): ${txt.slice(0, 500)}`);
+  }
   return j.data;
 }
 
@@ -188,14 +229,49 @@ export const SHOPIFY_TOOLS = {
 };
 
 
-/** Guarda las credenciales y comprueba que funcionan. */
+
+// ───────────────────────── Conexión ─────────────────────────
+const tienePermiso = (lista, p) => lista.includes(p) || (p.startsWith("read_") && lista.includes("write_" + p.slice(5)));
+
+async function revisar(c) {
+  const d = await gql(`{ shop { name currencyCode myshopifyDomain } currentAppInstallation { accessScopes { handle } } }`, {}, c);
+  const permisos = d.currentAppInstallation.accessScopes.map((s) => s.handle);
+  return { nombre: d.shop.name, dominio: d.shop.myshopifyDomain, moneda: d.shop.currencyCode, permisos, faltan: PERMISOS.filter((p) => !tienePermiso(permisos, p)) };
+}
+
+const resumen = (r) => `Conectado a ${r.nombre} (${r.dominio}, ${r.moneda}).` + (r.faltan.length
+  ? ` Faltan permisos: ${r.faltan.join(", ")}. Añádalos en dev.shopify.com → su app → Versions → nueva versión → Release, y apruébelos en la tienda.`
+  : " Todos los permisos que Jarvis necesita están activos.");
+
+/** Prueba las credenciales y, SOLO si funcionan, las guarda. */
 export async function conectarShopify({ tienda, client_id, client_secret, token: tok }) {
-  const datos = { tienda: String(tienda).replace(/^https?:\/\//, "").replace(/\/.*$/, "") };
-  if (!datos.tienda.includes(".")) datos.tienda += ".myshopify.com";
-  if (tok) datos.token = tok; else Object.assign(datos, { client_id, client_secret });
+  const c = { tienda: normalizarTienda(tienda || "mythermocupstore.myshopify.com") };
+  if (tok) c.token = String(tok).trim();
+  else {
+    c.client_id = String(client_id || "").trim();
+    c.client_secret = String(client_secret || "").trim();
+    if (!c.client_id || !c.client_secret) throw new Error("Faltan el Client ID y el Secret (dev.shopify.com → su app → Settings).");
+  }
+  cache = { token: null, vence: 0, de: "" };
+  const r = await revisar(c);
+  c.tienda = normalizarTienda(r.dominio); // guarda siempre el dominio .myshopify.com real
   mkdirSync(dirname(CONF_PATH), { recursive: true });
-  writeFileSync(CONF_PATH, JSON.stringify(datos, null, 2));
-  cache = { token: null, vence: 0 };
-  const info = await SHOPIFY_TOOLS.tienda_info.run({});
-  return `Conectado a ${info.name} (${info.myshopifyDomain}, ${info.currencyCode}).`;
+  writeFileSync(CONF_PATH, JSON.stringify({ ...c, nombre: r.nombre, conectado: new Date().toISOString() }, null, 2));
+  return resumen(r);
+}
+
+/** Estado sin secretos (para AJUSTES). Con probar=true comprueba en vivo y lista permisos. */
+export async function estadoShopify(probar = false) {
+  let c;
+  try { c = JSON.parse(readFileSync(CONF_PATH, "utf8")); } catch { return { conectado: false, tienda: "mythermocupstore.myshopify.com" }; }
+  const base = { conectado: true, tienda: c.tienda, nombre: c.nombre || "", desde: c.conectado || "", metodo: c.token ? "token" : "client_credentials", clientId: c.client_id ? "…" + c.client_id.slice(-4) : "" };
+  if (!probar) return base;
+  try { const r = await revisar(conf()); return { ...base, ok: true, ...r, mensaje: resumen(r) }; }
+  catch (e) { return { ...base, ok: false, error: e.message }; }
+}
+
+export function desconectarShopify() {
+  rmSync(CONF_PATH, { force: true });
+  cache = { token: null, vence: 0, de: "" };
+  return "Shopify desconectado de Jarvis. (La app sigue instalada en la tienda; puede desinstalarla en Shopify → Apps.)";
 }
